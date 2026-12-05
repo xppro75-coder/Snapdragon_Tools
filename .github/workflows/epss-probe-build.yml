@@ -75,28 +75,31 @@ jobs:
           test -n "$MIUI_ZIP"
 
           grep -qx 'CONFIG_ARM_QCOM_CPUFREQ_HW=y' out/.config
-          strings out/arch/arm64/boot/Image | grep -q 'EPSS_DUMP_BEGIN'
-          strings out/arch/arm64/boot/Image | grep -q 'EPSS_RAW'
+          grep -a -q 'EPSS_DUMP_BEGIN' out/arch/arm64/boot/Image
+          grep -a -q 'EPSS_RAW' out/arch/arm64/boot/Image
 
           mkdir -p "$GITHUB_WORKSPACE/epss-probe-artifact"
           PACKAGE="$GITHUB_WORKSPACE/epss-probe-artifact/EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip"
           cp "$MIUI_ZIP" "$PACKAGE"
 
           unzip -t "$PACKAGE"
-          unzip -Z1 "$PACKAGE" | grep -qx 'kernels/Image'
-          unzip -Z1 "$PACKAGE" | grep -qx 'kernels/dtb'
+          ZIP_LIST="$(unzip -Z1 "$PACKAGE")"
+          printf '%s\n' "$ZIP_LIST" | grep -qx 'kernels/Image'
+          printf '%s\n' "$ZIP_LIST" | grep -qx 'kernels/dtb'
           zip -d "$PACKAGE" kernels/dtb
 
-          if unzip -Z1 "$PACKAGE" | grep -Eq '(^|/)dtb$'; then
+          ZIP_LIST="$(unzip -Z1 "$PACKAGE")"
+          if printf '%s\n' "$ZIP_LIST" | grep -Eq '(^|/)dtb$'; then
             echo "ERROR: DTB payload still present in flashable ZIP"
             exit 1
           fi
-          if unzip -Z1 "$PACKAGE" | grep -q '^vendor_boot-files/'; then
+          if printf '%s\n' "$ZIP_LIST" | grep -q '^vendor_boot-files/'; then
             echo "ERROR: vendor_boot-files unexpectedly present"
             exit 1
           fi
 
-          unzip -p "$PACKAGE" anykernel.sh > /tmp/anykernel.sh
+          AK3_SCRIPT="$(unzip -p "$PACKAGE" anykernel.sh)"
+          printf '%s\n' "$AK3_SCRIPT" > /tmp/anykernel.sh
           sed -i \
             -e 's/^do.devicecheck=.*/do.devicecheck=1/' \
             -e 's/^device.name1=.*/device.name1=psyche/' \
@@ -105,15 +108,16 @@ jobs:
           zip -d "$PACKAGE" anykernel.sh
           zip -j "$PACKAGE" /tmp/anykernel.sh
 
-          unzip -p "$PACKAGE" anykernel.sh | grep -qx 'do.devicecheck=1'
-          unzip -p "$PACKAGE" anykernel.sh | grep -qx 'device.name1=psyche'
-          unzip -p "$PACKAGE" anykernel.sh | grep -qx 'slot_select=active'
-          if unzip -p "$PACKAGE" anykernel.sh | grep -q '^device.name[2-5]='; then
+          AK3_SCRIPT="$(unzip -p "$PACKAGE" anykernel.sh)"
+          printf '%s\n' "$AK3_SCRIPT" | grep -qx 'do.devicecheck=1'
+          printf '%s\n' "$AK3_SCRIPT" | grep -qx 'device.name1=psyche'
+          printf '%s\n' "$AK3_SCRIPT" | grep -qx 'slot_select=active'
+          if printf '%s\n' "$AK3_SCRIPT" | grep -q '^device.name[2-5]='; then
             echo "ERROR: unexpected extra device-name allowlist entries"
             exit 1
           fi
-          unzip -p "$PACKAGE" anykernel.sh | grep -q 'block=boot'
-          unzip -p "$PACKAGE" anykernel.sh | grep -q 'is_slot_device=auto'
+          printf '%s\n' "$AK3_SCRIPT" | grep -q 'block=boot'
+          printf '%s\n' "$AK3_SCRIPT" | grep -q 'is_slot_device=auto'
           unzip -t "$PACKAGE"
 
           cp out/arch/arm64/boot/Image "$GITHUB_WORKSPACE/epss-probe-artifact/Image"
