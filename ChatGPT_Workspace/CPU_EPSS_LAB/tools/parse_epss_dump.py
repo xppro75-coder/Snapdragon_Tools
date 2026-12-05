@@ -16,9 +16,11 @@ PATTERN = re.compile(
     r"cpu_hw_rate_hz=(?P<cpu_hw_rate_hz>\d+)"
 )
 DOMAINS = {0: "LITTLE", 1: "BIG", 2: "PRIME"}
+MAX_CORES = 4  # qcom,freq-domain = <&cpufreq_hw domain 4> in the pinned Kona DTS
 FIELDS = ["domain", "cluster", "index", "freq_raw", "volt_raw", "src", "lval",
-          "core_count", "freq_khz", "volt_uv", "vc", "xo_rate_hz",
-          "cpu_hw_rate_hz", "freq_decode_ok", "volt_decode_ok", "duplicate_prev"]
+          "core_count", "max_cores", "driver_class", "freq_khz", "volt_uv", "vc",
+          "xo_rate_hz", "cpu_hw_rate_hz", "freq_decode_ok", "volt_decode_ok",
+          "duplicate_prev"]
 
 def parse_lines(lines):
     rows = defaultdict(list)
@@ -35,14 +37,25 @@ def parse_lines(lines):
         raw_uv, raw_vc = (vr & 0xfff) * 1000, (vr >> 16) & 0x3f
         expected_freq = (row["xo_rate_hz"] * raw_lval // 1000
                          if raw_src else row["cpu_hw_rate_hz"] // 1000)
+        cc = row["core_count"]
+        if cc == MAX_CORES:
+            driver_class = "normal"
+        elif cc == MAX_CORES - 1:
+            driver_class = "skip_pair_candidate"
+        else:
+            driver_class = "boost_flagged"
         row["cluster"] = DOMAINS.get(row["domain"], "UNKNOWN")
+        row["max_cores"] = MAX_CORES
+        row["driver_class"] = driver_class
         row["freq_decode_ok"] = (raw_src == row["src"] and
                                  raw_lval == row["lval"] and
-                                 raw_cc == row["core_count"] and
+                                 raw_cc == cc and
                                  expected_freq == row["freq_khz"])
         row["volt_decode_ok"] = (raw_uv == row["volt_uv"] and raw_vc == row["vc"])
         row["duplicate_prev"] = False
         row["line_no"] = line_no
+        row["freq_raw"] = f"0x{fr:08x}"
+        row["volt_raw"] = f"0x{vr:08x}"
         rows[row["domain"]].append(row)
     for domain_rows in rows.values():
         domain_rows.sort(key=lambda x: x["index"])
@@ -92,7 +105,7 @@ def main():
     if errors:
         print(f"VALIDATION FAILED: {errors} raw-decode/index issue(s)", file=sys.stderr)
         return 1
-    print("Raw register decoding and row-index validation passed. This does not prove a frequency is electrically reachable.")
+    print("Raw register decoding and row-index validation passed. Driver class is derived from the pinned source logic; this does not prove electrical reachability.")
     return 0
 
 if __name__ == "__main__":

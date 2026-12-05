@@ -53,7 +53,7 @@ Workflow: `.github/workflows/build-epss-diagnostic-kernel.yml`.
 
 It fetches the pinned upstream commit, copies the overlay over `drivers/cpufreq/qcom-cpufreq-hw.c`, downloads the Proton Clang toolchain specified by upstream `build.sh`, then runs `bash build.sh psyche`. The MIUI AnyKernel ZIP and build log are uploaded as a GitHub Actions artifact.
 
-This CI artifact is a diagnostic test kernel only. It has not been declared device-tested or production-safe merely because compilation succeeds. Inspect the artifact and boot compatibility before any installation. The build uses the upstream AnyKernel packaging and keeps the device's existing DTBO; it does not attempt to write CPU tables at install time.
+This CI artifact is a diagnostic test kernel only. It has not been declared device-tested or production-safe merely because compilation succeeds. Inspect the artifact and boot compatibility before any installation. The build uses the upstream AnyKernel packaging, then hardens the installer for `psyche` by enabling its device check. The packaged installer targets `boot` with `is_slot_device=auto`, so it resolves the currently booted slot (the user's current setup is slot A) and does not switch slots. It does not flash `dtbo` or the separate `vendor_boot`; the kernel image is installed to the active boot slot. The package is verified to contain no top-level `dtb` file, so AnyKernel's automatic vendor_boot path is not activated.
 
 ## Collect all three raw tables
 
@@ -72,7 +72,21 @@ python3 tools/parse_epss_dump.py epss_lut_dmesg.txt --out-dir epss_decoded
 python3 -m unittest discover -s tests -v
 ```
 
-The parser writes one CSV per domain and checks raw bitfields against the driver's decoded values and frequency formula. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
+The parser writes one CSV per domain and checks raw bitfields against the driver's decoded values and frequency formula. It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain why a high OPP may be absent from `scaling_available_frequencies` yet present in `scaling_boost_frequencies`. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
+
+## Capture the live CPUFreq policy state
+
+The kernel dump gives the hardware LUT. We must also capture what Linux exports after parsing. The driver exposes separate normal and boost lists, so collect both; `scaling_max_freq` alone is not the OPP table.
+
+Read-only Android collector: `tools/collect_cpufreq_state.sh`.
+
+Run from a root shell:
+
+```sh
+su -c 'sh /sdcard/collect_cpufreq_state.sh /sdcard/epss_cpu_state.txt'
+```
+
+The script records every policy's `scaling_available_frequencies`, `scaling_boost_frequencies`, `cpuinfo_max_freq`, current min/max, optional `dcvsh_freq_limit`, thermal zone readings, device fingerprint and EPSS kernel log. It does not write to CPUFreq, thermal, EPSS or boot partitions.
 
 ## Next decision gate
 
@@ -83,3 +97,8 @@ Once the real tables are collected:
 4. Patch only the proven layer; then verify `scaling_available_frequencies`, `cpuinfo_max_freq`, `scaling_max_freq`, actual transitions and thermal behavior.
 
 Preserve the user's measured Mi 12X PRIME reference of **3,187,200 kHz**. Do not substitute the POCO F4 `munch` ceiling of 2,841,600 kHz; those are different device configurations.
+
+
+## Comparative external reference (not a device baseline)
+
+The community repository [PixelOSPluss/research-sm8250](https://github.com/PixelOSPluss/research-sm8250) independently documents the same EPSS-driven SM8250 CPUFreq architecture and lists example OPPs for Snapdragon 865/865+. Its Prime ceiling differs from this Mi 12X's observed 3,187,200 kHz, so those lists are comparison material only and must not be copied into the Mi 12X module. The original Linux SM8250 CPUFreq support series also documents the EPSS register offsets and 4-byte LUT row layout: [LKML patch series](https://lore.kernel.org/lkml/20200908075716.30357-1-manivannan.sadhasivam%40linaro.org/).
