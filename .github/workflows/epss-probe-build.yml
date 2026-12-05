@@ -73,6 +73,18 @@ jobs:
           unzip -Z1 "$PACKAGE" | grep -qx 'Image'
           unzip -Z1 "$PACKAGE" | grep -qx 'dtb'
           zip -d "$PACKAGE" dtb
+          unzip -p "$PACKAGE" anykernel.sh > /tmp/anykernel.sh
+          sed -i \
+            -e 's/^do.devicecheck=.*/do.devicecheck=1/' \
+            -e 's/^device.name1=.*/device.name1=psyche/' \
+            -e 's/^device.name2=.*/device.name2=/' \
+            -e 's/^device.name3=.*/device.name3=/' \
+            -e 's/^device.name4=.*/device.name4=/' \
+            -e 's/^device.name5=.*/device.name5=/' /tmp/anykernel.sh
+          zip -d "$PACKAGE" anykernel.sh
+          zip -j "$PACKAGE" /tmp/anykernel.sh
+          unzip -p "$PACKAGE" anykernel.sh | grep -qx 'do.devicecheck=1'
+          unzip -p "$PACKAGE" anykernel.sh | grep -qx 'device.name1=psyche'
           if unzip -Z1 "$PACKAGE" | grep -qx 'dtb'; then
             echo "ERROR: dtb still present; AnyKernel3 could auto-flash vendor_boot"
             exit 1
@@ -98,6 +110,7 @@ jobs:
           } > "$GITHUB_WORKSPACE/epss-probe-artifact/BUILD_INFO.txt"
           cat > "$GITHUB_WORKSPACE/epss-probe-artifact/PACKAGE_POLICY.txt" <<'EOF'
           The flashable ZIP contains Image but deliberately excludes the root dtb file.
+          AnyKernel3 device check is enabled and restricted to the psyche codename.
           The upstream AnyKernel3 setup_ak() automatically prepares vendor_boot flashing
           when a root dtb file is present. Removing it prevents this diagnostic package
           from replacing the installed vendor_boot_a DTB/GPU table.
