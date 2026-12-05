@@ -59,7 +59,7 @@ The GitHub Actions workflow in `.github/workflows/epss-probe-build.yml`:
 3. builds the `psyche_defconfig` Image and DTBs using the kernel project's Proton Clang toolchain;
 4. uses the upstream `build.sh psyche` path to create the MIUI NoKernelSU AnyKernel3 ZIP, then uploads it with the raw Image, DTB bundle, config and hashes.
 
-A successful build is **not** a device boot test. The workflow produces a flashable, boot-only diagnostic AnyKernel3 ZIP. It deliberately removes the root `dtb` file because the upstream AnyKernel3 script auto-prepares `vendor_boot` flashing when that file is present; this preserves the installed `vendor_boot_a` GPU DTB table. The package script uses `block=boot` and `is_slot_device=auto`, so it resolves the current active slot without requesting a slot switch. The workflow does not install or flash it. Do not flash it until the CI artifact, SHA-256, package contents and partition targets have been reviewed and the device test is explicitly approved.
+A successful build is **not** a device boot test. The workflow produces a flashable, boot-only diagnostic AnyKernel3 ZIP. It deliberately removes the root `dtb` file because the upstream AnyKernel3 script auto-prepares `vendor_boot` flashing when that file is present; this preserves the installed `vendor_boot_a` GPU DTB table. The package script enables the AnyKernel3 device check for `psyche`, uses `block=boot` and `is_slot_device=auto`, and therefore resolves the current active slot without requesting a slot switch. The workflow does not install or flash it. Do not flash it until the CI artifact, SHA-256, package contents and partition targets have been reviewed and the device test is explicitly approved.
 
 ## Next analysis gate
 
