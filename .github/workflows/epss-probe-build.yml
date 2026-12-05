@@ -78,7 +78,7 @@ jobs:
             -e 's/^do.devicecheck=.*/do.devicecheck=1/' \
             -e 's/^device.name1=.*/device.name1=psyche/' \
             -e '/^device.name[2-5]=/d' \
-            -e '/^is_slot_device=auto/a slot_select=active' /tmp/anykernel.sh
+            -e '/is_slot_device=auto/a slot_select=active' /tmp/anykernel.sh
           zip -d "$PACKAGE" anykernel.sh
           zip -j "$PACKAGE" /tmp/anykernel.sh
           unzip -p "$PACKAGE" anykernel.sh | grep -qx 'do.devicecheck=1'
