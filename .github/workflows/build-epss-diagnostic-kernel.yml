@@ -41,6 +41,7 @@ jobs:
           install -D ChatGPT_Workspace/CPU_EPSS_LAB/overlays/drivers/cpufreq/qcom-cpufreq-hw.c kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "EPSS_LUT domain=%u" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "epss_dump_lut" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "raw_vc = (raw_volt & GENMASK(21, 16)) >> 16;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
 
       - name: Install upstream Proton Clang toolchain
         run: |

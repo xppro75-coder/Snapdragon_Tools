@@ -483,7 +483,7 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 			raw_lval = raw_freq & GENMASK(7, 0);
 			raw_core_count = CORE_COUNT_VAL(raw_freq);
 			raw_uv = (raw_volt & GENMASK(11, 0)) * 1000;
-			raw_vc = raw_volt & GENMASK(21, 16);
+			raw_vc = (raw_volt & GENMASK(21, 16)) >> 16;
 			raw_khz = raw_src ? c->xo_rate * raw_lval / 1000 :
 					    c->cpu_hw_rate / 1000;
 
