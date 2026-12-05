@@ -23,6 +23,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential git curl wget bison flex zip bc cpio libssl-dev libelf-dev libncurses-dev dwarves ccache python-is-python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
+      - name: Run EPSS parser unit tests
+        working-directory: ChatGPT_Workspace/CPU_EPSS_LAB
+        run: |
+          python3 -m py_compile tools/parse_epss_dump.py
+          python3 -m unittest discover -s tests -v
+
       - name: Fetch pinned kernel source
         run: |
           git clone --depth=1 https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git kernel

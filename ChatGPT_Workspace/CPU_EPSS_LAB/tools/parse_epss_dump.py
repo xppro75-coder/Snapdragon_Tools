@@ -6,14 +6,14 @@ from collections import defaultdict
 from pathlib import Path
 
 PATTERN = re.compile(
-    r"EPSS_LUT\\s+domain=(?P<domain>\\d+)\\s+index=(?P<index>\\d+)\\s+"
-    r"freq_raw=0x(?P<freq_raw>[0-9a-fA-F]{8})\\s+"
-    r"volt_raw=0x(?P<volt_raw>[0-9a-fA-F]{8})\\s+"
-    r"src=(?P<src>\\d+)\\s+lval=(?P<lval>\\d+)\\s+"
-    r"core_count=(?P<core_count>\\d+)\\s+freq_khz=(?P<freq_khz>\\d+)\\s+"
-    r"volt_uv=(?P<volt_uv>\\d+)\\s+vc=(?P<vc>\\d+)\\s+"
-    r"xo_rate_hz=(?P<xo_rate_hz>\\d+)\\s+"
-    r"cpu_hw_rate_hz=(?P<cpu_hw_rate_hz>\\d+)"
+    r"EPSS_LUT\s+domain=(?P<domain>\d+)\s+index=(?P<index>\d+)\s+"
+    r"freq_raw=0x(?P<freq_raw>[0-9a-fA-F]{8})\s+"
+    r"volt_raw=0x(?P<volt_raw>[0-9a-fA-F]{8})\s+"
+    r"src=(?P<src>\d+)\s+lval=(?P<lval>\d+)\s+"
+    r"core_count=(?P<core_count>\d+)\s+freq_khz=(?P<freq_khz>\d+)\s+"
+    r"volt_uv=(?P<volt_uv>\d+)\s+vc=(?P<vc>\d+)\s+"
+    r"xo_rate_hz=(?P<xo_rate_hz>\d+)\s+"
+    r"cpu_hw_rate_hz=(?P<cpu_hw_rate_hz>\d+)"
 )
 DOMAINS = {0: "LITTLE", 1: "BIG", 2: "PRIME"}
 FIELDS = ["domain", "cluster", "index", "freq_raw", "volt_raw", "src", "lval",
