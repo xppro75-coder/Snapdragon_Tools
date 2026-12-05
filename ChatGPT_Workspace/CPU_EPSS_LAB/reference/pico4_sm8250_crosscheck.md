@@ -34,7 +34,7 @@ The PICO 4 probe source instead defines a 16-byte ROW_WORD_LEN, prints four adja
 
 The PICO 4 report observes a PRIME maximum of 2,841,600 kHz and no higher LVAL in that device's table. That is not the Mi 12X target: the saved Mi 12X CPUFreq baseline contains 3,187,200 kHz on PRIME. The PICO 4 is a cross-device format reference, not a replacement baseline.
 
-The PICO 4 repository also documents a speculative perf-state write attempt. We will not reproduce that experiment. The Mi 12X investigation remains read-only: no EPSS perf-state writes, no voltage-register writes, no synthetic OPPs and no hardware-clamp modification. The PICO 4 report's interpretation of registers 0x34c/0x3c0 as active hardware clamps is device-specific and internally needs separate validation; it is not treated as proof of the Mi 12X throttle path.
+The PICO 4 repository also documents a speculative perf-state write attempt. We will not reproduce that experiment. The Mi 12X investigation remains read-only: no EPSS perf-state writes, no voltage-register writes, no synthetic OPPs and no hardware-clamp modification. The PICO 4 report's interpretation of registers 0x34c/0x3c0 as active hardware clamps is device-specific and internally needs separate validation; it is not treated as proof of the Mi 12X throttle path. Its statement that DCVSH polling only records/notifies is also not transferred: the pinned Mi 12X source calls sched_update_cpu_freq_min_max(), and WALT applies a transient scheduler cap until the requested frequency is reached.
 
 ## Conclusion
 
