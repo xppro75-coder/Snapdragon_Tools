@@ -142,6 +142,8 @@ Once the real tables are collected:
 Preserve the user's measured Mi 12X PRIME reference of **3,187,200 kHz**. Do not substitute the POCO F4 `munch` ceiling of 2,841,600 kHz; those are different device configurations.
 
 
+A second SM8250 reference is the PICO 4 / Snapdragon XR2 read-only EPSS probe. It independently supports the register map and raw SRC/CORE_COUNT/LVAL and voltage-index/value bitfields, but its probe groups four adjacent words together. The pinned Mi 12X Xiaomi driver and its DTS property use a 4-byte stride, so we follow that exact implementation rather than copying PICO 4's grouping or its 2.8416 GHz device ceiling. Details: [PICO 4 SM8250 cross-check](reference/pico4_sm8250_crosscheck.md).
+
 ## Cross-device check: POCO F4 / munch
 
 The official Xiaomi device-tree branches `psyche-r-oss` and `munch-s-oss` have the same Kona CPUFreq hardware block: three EPSS domains at `0x18591000/0x18592000/0x18593000`, 4-byte LUT rows, the same `qcom,freq-domain` IDs and `max_cores=4` assignments. The full DTS files differ, but the CPUFreq block and CPU-to-domain mapping are identical.
