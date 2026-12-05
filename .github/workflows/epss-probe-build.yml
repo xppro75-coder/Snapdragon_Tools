@@ -1,0 +1,82 @@
+name: EPSS read-only probe kernel build
+
+on:
+  push:
+    branches:
+      - cpu-epss-probe
+    paths:
+      - "Project_Snapdragon_Tools/CPU_EPSS/**"
+      - ".github/workflows/epss-probe-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-psyche:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y             bc bison build-essential cpio curl flex gcc-aarch64-linux-gnu             gcc-arm-linux-gnueabi git libelf-dev libncurses-dev libssl-dev             lz4 make python-is-python3 rsync unzip wget zip device-tree-compiler
+
+      - name: Fetch pinned Xiaomi SM8250 kernel source
+        run: |
+          git clone https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git kernel
+          git -C kernel checkout 262e587588a28c250c8bb4cc11256840d3c67d8c
+          git -C kernel rev-parse HEAD
+
+      - name: Apply read-only EPSS instrumentation
+        run: |
+          git -C kernel apply --check "$GITHUB_WORKSPACE/Project_Snapdragon_Tools/CPU_EPSS/patches/0001-epss-read-only-lut-dump.patch"
+          git -C kernel apply "$GITHUB_WORKSPACE/Project_Snapdragon_Tools/CPU_EPSS/patches/0001-epss-read-only-lut-dump.patch"
+          git -C kernel diff --check
+          git -C kernel diff -- drivers/cpufreq/qcom-cpufreq-hw.c
+
+      - name: Install pinned Proton Clang toolchain
+        run: |
+          mkdir -p "$HOME/proton-clang"
+          wget -q https://github.com/kdrag0n/proton-clang/archive/refs/tags/20210522.zip -O "$HOME/proton-clang/20210522.zip"
+          unzip -q "$HOME/proton-clang/20210522.zip" -d "$HOME/proton-clang"
+          echo "$HOME/proton-clang/proton-clang-20210522/bin" >> "$GITHUB_PATH"
+          "$HOME/proton-clang/proton-clang-20210522/bin/clang" --version
+
+      - name: Configure psyche MIUI kernel
+        working-directory: kernel
+        run: |
+          export PATH="$HOME/proton-clang/proton-clang-20210522/bin:$PATH"
+          make ARCH=arm64 SUBARCH=arm64 O=out             CC=clang CROSS_COMPILE=aarch64-linux-gnu-             CROSS_COMPILE_ARM32=arm-linux-gnueabi-             CROSS_COMPILE_COMPAT=arm-linux-gnueabi-             CLANG_TRIPLE=aarch64-linux-gnu- psyche_defconfig
+
+      - name: Build Image and device trees
+        working-directory: kernel
+        run: |
+          export PATH="$HOME/proton-clang/proton-clang-20210522/bin:$PATH"
+          make ARCH=arm64 SUBARCH=arm64 O=out             CC=clang CROSS_COMPILE=aarch64-linux-gnu-             CROSS_COMPILE_ARM32=arm-linux-gnueabi-             CROSS_COMPILE_COMPAT=arm-linux-gnueabi-             CLANG_TRIPLE=aarch64-linux-gnu- -j2 Image dtbs
+          test -s out/arch/arm64/boot/Image
+          find out/arch/arm64/boot/dts -name '*.dtb' -exec cat {} + > out/arch/arm64/boot/dtb
+          test -s out/arch/arm64/boot/dtb
+          mkdir -p "$GITHUB_WORKSPACE/epss-probe-artifact"
+          cp out/arch/arm64/boot/Image "$GITHUB_WORKSPACE/epss-probe-artifact/Image"
+          cp out/arch/arm64/boot/dtb "$GITHUB_WORKSPACE/epss-probe-artifact/dtb"
+          cp out/.config "$GITHUB_WORKSPACE/epss-probe-artifact/kernel.config"
+          {
+            echo "source_commit=262e587588a28c250c8bb4cc11256840d3c67d8c"
+            echo "target=psyche"
+            echo "patch=read-only EPSS raw LUT logging"
+            echo "artifact_status=compile-only; not a flashable installer"
+          } > "$GITHUB_WORKSPACE/epss-probe-artifact/BUILD_INFO.txt"
+          cd "$GITHUB_WORKSPACE/epss-probe-artifact"
+          sha256sum Image dtb kernel.config BUILD_INFO.txt > SHA256SUMS
+
+      - name: Upload diagnostic build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EPSS-Probe-psyche-262e5875
+          path: epss-probe-artifact/
+          if-no-files-found: error
+          retention-days: 14
