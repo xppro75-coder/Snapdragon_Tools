@@ -65,6 +65,25 @@ for c in 0 4 7; do
 done
 
 echo
+echo "=== DCVSH / WALT TRANSIENT LIMIT SAMPLES (50 x 200ms) ==="
+i=0
+while [ "$i" -lt 50 ]; do
+    ts="$(date +%s)"
+    for c in 0 4 7; do
+        p="/sys/devices/system/cpu/cpu$c/cpufreq"
+        cur="<missing>"
+        max="<missing>"
+        dcvsh="<missing>"
+        [ -r "$p/scaling_cur_freq" ] && cur="$(cat "$p/scaling_cur_freq")"
+        [ -r "$p/scaling_max_freq" ] && max="$(cat "$p/scaling_max_freq")"
+        [ -r "$p/dcvsh_freq_limit" ] && dcvsh="$(cat "$p/dcvsh_freq_limit")"
+        echo "sample=$i epoch_s=$ts cpu=$c scaling_cur_freq=$cur scaling_max_freq=$max dcvsh_freq_limit=$dcvsh"
+    done
+    i=$((i + 1))
+    sleep 0.2
+done
+
+echo
 echo "=== THERMAL ZONES / TRIP POINTS / COOLING MAPS ==="
 for z in /sys/class/thermal/thermal_zone*; do
     [ -d "$z" ] || continue
