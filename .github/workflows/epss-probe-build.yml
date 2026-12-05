@@ -27,8 +27,11 @@ jobs:
 
       - name: Fetch pinned Xiaomi SM8250 kernel source
         run: |
-          git clone https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git kernel
-          git -C kernel checkout 262e587588a28c250c8bb4cc11256840d3c67d8c
+          mkdir kernel
+          git -C kernel init
+          git -C kernel remote add origin https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git
+          git -C kernel fetch --depth=1 origin 262e587588a28c250c8bb4cc11256840d3c67d8c
+          git -C kernel checkout --detach FETCH_HEAD
           git -C kernel rev-parse HEAD
 
       - name: Apply read-only EPSS instrumentation
