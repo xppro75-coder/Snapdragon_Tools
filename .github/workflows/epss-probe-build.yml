@@ -77,14 +77,15 @@ jobs:
           sed -i \
             -e 's/^do.devicecheck=.*/do.devicecheck=1/' \
             -e 's/^device.name1=.*/device.name1=psyche/' \
-            -e 's/^device.name2=.*/device.name2=/' \
-            -e 's/^device.name3=.*/device.name3=/' \
-            -e 's/^device.name4=.*/device.name4=/' \
-            -e 's/^device.name5=.*/device.name5=/' /tmp/anykernel.sh
+            -e '/^device.name[2-5]=/d' /tmp/anykernel.sh
           zip -d "$PACKAGE" anykernel.sh
           zip -j "$PACKAGE" /tmp/anykernel.sh
           unzip -p "$PACKAGE" anykernel.sh | grep -qx 'do.devicecheck=1'
           unzip -p "$PACKAGE" anykernel.sh | grep -qx 'device.name1=psyche'
+          if unzip -p "$PACKAGE" anykernel.sh | grep -q '^device.name[2-5]='; then
+            echo "ERROR: unexpected extra device-name allowlist entries"
+            exit 1
+          fi
           if unzip -Z1 "$PACKAGE" | grep -qx 'dtb'; then
             echo "ERROR: dtb still present; AnyKernel3 could auto-flash vendor_boot"
             exit 1
