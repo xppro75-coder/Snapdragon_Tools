@@ -1,0 +1,29 @@
+{
+  "device": "Xiaomi Mi 12X",
+  "codename": "psyche",
+  "soc": "Qualcomm Snapdragon 870 / SM8250",
+  "source": "EPSS Probe 0.8 scaling_available_frequencies",
+  "unit": "kHz",
+  "domains": {
+    "0": {
+      "cluster": "LITTLE",
+      "cpus": "0-3",
+      "cpu_policy": 0,
+      "frequencies": [300000, 403200, 518400, 614400, 691200, 787200, 883200, 979200, 1075200, 1171200, 1248000, 1344000, 1420800, 1516800, 1612800, 1708800, 1804800]
+    },
+    "1": {
+      "cluster": "GOLD",
+      "cpus": "4-6",
+      "cpu_policy": 4,
+      "frequencies": [710400, 825600, 940800, 1056000, 1171200, 1286400, 1382400, 1478400, 1574400, 1670400, 1766400, 1862400, 1958400, 2054400, 2150400, 2246400, 2342400, 2419200]
+    },
+    "2": {
+      "cluster": "PRIME",
+      "cpus": "7",
+      "cpu_policy": 7,
+      "frequencies": [844800, 960000, 1075200, 1190400, 1305600, 1401600, 1516800, 1632000, 1747200, 1862400, 1977600, 2073600, 2169600, 2265600, 2361600, 2457600, 2553600, 2649600, 2745600, 2841600, 3187200]
+    }
+  },
+  "expected_total_steps": 56,
+  "note": "These are the reported available frequency steps, not raw EPSS register dumps and not a fabricated OPP table."
+}

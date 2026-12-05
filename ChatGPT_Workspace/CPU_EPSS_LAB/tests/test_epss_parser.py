@@ -1,5 +1,5 @@
 import unittest
-from tools.parse_epss_dump import parse_lines
+from tools.parse_epss_dump import parse_lines, compare_baseline
 
 def raw_line(domain=0, cpu=0, row=0, core_count=4, src=2, lval=100,
              freq_khz=1920000, volt_uv=850000, vc=7):
@@ -35,6 +35,13 @@ class EpssParserTests(unittest.TestCase):
     def test_detects_raw_decode_mismatch(self):
         line = raw_line().replace("src=2", "src=1")
         self.assertFalse(parse_lines([line])[0][0]["freq_decode_ok"])
+
+    def test_baseline_comparison_reports_missing_and_extra(self):
+        rows = [{"freq_khz": 100}, {"freq_khz": 200}, {"freq_khz": 0}]
+        result = compare_baseline(rows, [100, 150])
+        self.assertEqual(result["missing"], [150])
+        self.assertEqual(result["extra"], [200])
+        self.assertFalse(result["match"])
 
 if __name__ == "__main__":
     unittest.main()
