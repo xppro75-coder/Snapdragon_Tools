@@ -74,10 +74,10 @@ This CI artifact is a diagnostic test kernel only. It has not been declared devi
 After booting the diagnostic kernel, capture the kernel ring buffer:
 
 ```sh
-su -c 'dmesg | grep EPSS_LUT' > /sdcard/epss_lut_dmesg.txt
+su -c 'dmesg | grep EPSS_RAW' > /sdcard/epss_lut_dmesg.txt
 ```
 
-If `dmesg` is restricted, use the available kernel log collector or `logcat -b kernel`. Preserve the complete output for domains 0, 1 and 2, including raw hex words and the last repeated row.
+If `dmesg` is restricted, use the available kernel log collector or `logcat -b kernel`. Preserve the complete output for domains 0, 1 and 2. The EPSS_RAW pre-pass captures every row before the kernel ring buffer is overwritten; it includes rows beyond the first repeated-frequency terminator.
 
 Decode on a computer or Python environment:
 
@@ -86,7 +86,7 @@ python3 tools/parse_epss_dump.py epss_lut_dmesg.txt --out-dir epss_decoded
 python3 -m unittest discover -s tests -v
 ```
 
-The parser reads the full `EPSS_RAW` pre-pass, writes one CSV per domain, and checks raw bitfields against the decoded values and frequency formula. It verifies domain-to-CPU mapping (0→CPU0, 1→CPU4, 2→CPU7) and contiguous row indices. It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain why a high OPP may be absent from `scaling_available_frequencies` yet present in `scaling_boost_frequencies`. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
+The parser reads the full `EPSS_RAW` pre-pass, writes one CSV per domain, and checks raw bitfields against the decoded values and frequency formula. It verifies domain-to-CPU mapping (0→CPU0, 1→CPU4, 2→CPU7) and contiguous row indices. It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain how the driver distinguishes normal, skip-pair and boost-flagged rows. The saved Mi 12X sysfs baseline already contains all 56 stock OPPs in its available-frequency tables; the boost list is still captured for completeness, but missing boost entries are not the observed cause of the current policy caps. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
 
 ## Driver behavior discovered in the pinned source
 
@@ -123,9 +123,9 @@ The saved policy snapshots show the full stock OPP lists already registered:
 - policy4: cpuinfo_max_freq=2419200, while scaling_max_freq was observed at 1670400 (another snapshot: 1862400).
 - policy7: cpuinfo_max_freq=3187200, while scaling_max_freq was observed at 1632000 (another snapshot: 1977600).
 
-The same device snapshot recorded thermal-cpufreq-4 at cooling state 8/17 and thermal-cpufreq-7 at 13/20, with policy4 capped at 1,670,400 kHz and policy7 at 1,632,000 kHz. This is an exact match for the pinned kernel's `drivers/thermal/cpu_cooling.c`: for ascending frequency tables it selects `idx = max_level - state`. BIG has 18 entries, so `17 - 8 = 9`, and policy4 row 9 is 1,670,400 kHz. PRIME has 21 entries, so `20 - 13 = 7`, and policy7 row 7 is 1,632,000 kHz. The thermal-zone link dump maps thermal_zone28's two cooling links to those two CPUFreq cooling devices. However, the original Xiaomi DTS sets the pop-mem-step trip to 95°C, while a separate saved sysfs snapshot showed 47.5°C for that zone. Those snapshots were not simultaneous, and this mismatch means we cannot yet say which runtime trip or writer requested the nonzero cooling state. The cap itself is conclusively applied through the CPUFreq cooling device, but the state source is not yet identified. The pinned kernel exposes cooling-device `cur_state` as read/write: `cur_state_store()` sets `sysfs_cur_state_req`, and `thermal_cdev_update()` takes the maximum of that userspace request and the thermal-zone instance targets. A thermal daemon or tuning app can therefore request the same cooling state through sysfs. The original Xiaomi DTS sets pop-mem-step's trip to 95°C, while another saved snapshot showed 47.5°C; that mismatch makes a userspace request or runtime-DT difference a serious possibility.
+The same device snapshot recorded thermal-cpufreq-4 at cooling state 8/17 and thermal-cpufreq-7 at 13/20, with policy4 capped at 1,670,400 kHz and policy7 at 1,632,000 kHz. This is an exact match for the pinned kernel's `drivers/thermal/cpu_cooling.c`: for ascending frequency tables it selects `idx = max_level - state`. BIG has 18 entries, so `17 - 8 = 9`, and policy4 row 9 is 1,670,400 kHz. PRIME has 21 entries, so `20 - 13 = 7`, and policy7 row 7 is 1,632,000 kHz. The thermal-zone link dump maps thermal_zone28's two cooling links to those CPUFreq cooling devices. In a separate snapshot, thermal_zone28 was identified as pop-mem-step at 47.5°C; the original Xiaomi DTS sets that zone's trip to 95°C. The captures were not simultaneous, and the active MIUI DTB may differ. Also, cooling-device `cur_state` is read/write: `cur_state_store()` sets `sysfs_cur_state_req`, and `thermal_cdev_update()` combines that userspace request with thermal-zone targets. Thus the nonzero state may come from a thermal-zone trip or a userspace request by a thermal daemon/tuning app. A synchronized capture of runtime trip points, cdev links and cdev states is required to identify the requester.
 
-The final Magisk module must not force scaling_max_freq to cpuinfo_max_freq while a relevant thermal cooling device is active. The kernel already restores the ceiling as the cooling state returns to zero. A module is only justified if a separate userspace power/profile writer keeps a lower limit after thermal cooling has cleared; it must detect that condition and leave thermal cooling in control.
+Do not build an OPP-rewriting module: the stock OPP tables are already present. A future policy-restorer must not force scaling_max_freq to cpuinfo_max_freq while any relevant cooling-device state is nonzero, and must not clear cooling_device/cur_state. First disable FKM Battery/Power Saving for the baseline capture. If the synchronized snapshot later shows all cooling requests clear but scaling_max_freq still below cpuinfo_max_freq, then identify the remaining PowerHAL/userspace writer and build a guarded restorer for that specific nonthermal cap.
 
 ## Next decision gate
 
