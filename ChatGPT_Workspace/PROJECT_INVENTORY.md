@@ -93,6 +93,8 @@ This exactly matches the observed policy maxima. The cooling device is the immed
 
 FKM's Battery/Power Saving profile explicitly lowers CPU frequencies. Disable that profile during the baseline capture; do not confuse its profile cap with the hardware OPP table.
 
+The pinned qcom-cpufreq-hw source also applies a DCVSH limit: limits_mitigation_notify() reads REG_DOMAIN_STATE at 0x020 and calls sched_update_cpu_freq_min_max(); kernel/sched/walt.c updates thermal_cap_cpu and cluster->max_mitigated_freq. This is an active WALT scheduler-capacity cap, not just a passive notifier. The collector reads dcvsh_freq_limit for CPU0/4/7; the final restorer must skip if this value is below cpuinfo_max_freq.
+
 ### 5.4 Full raw EPSS diagnostic kernel
 
 - Overlay: `overlays/drivers/cpufreq/qcom-cpufreq-hw.c`.
