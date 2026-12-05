@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: epss-probe-\${{ github.ref }}
+  group: epss-probe-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
