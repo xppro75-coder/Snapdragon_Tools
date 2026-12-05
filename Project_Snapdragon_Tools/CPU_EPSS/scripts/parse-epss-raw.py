@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Parse read-only EPSS_RAW kernel log rows without inventing missing data."""
+"""Parse the full read-only EPSS LUT dump without inventing missing data."""
 import argparse
 import csv
 import json
 import re
 from pathlib import Path
 
+BEGIN = re.compile(
+    r"EPSS_DUMP_BEGIN domain=(\d+) cpu=(\d+) entries=(\d+) stride=(\d+)"
+)
 ROW = re.compile(
-    r"EPSS_RAW domain=(\d+) row=(\d+) "
+    r"EPSS_RAW domain=(\d+) cpu=(\d+) row=(\d+) "
     r"freq_raw=0x([0-9a-fA-F]{8}) volt_raw=0x([0-9a-fA-F]{8}) "
     r"src=(\d+) lval=(\d+) core_count=(\d+) "
     r"freq_khz=(\d+) volt_uv=(\d+) vc=(\d+)"
@@ -21,14 +24,22 @@ def main():
 
     out = args.out or args.log.parent
     out.mkdir(parents=True, exist_ok=True)
+    metadata = {}
     rows = []
+
     for line_no, line in enumerate(args.log.read_text(errors="replace").splitlines(), 1):
+        begin = BEGIN.search(line)
+        if begin:
+            domain, cpu, entries, stride = map(int, begin.groups())
+            metadata[str(domain)] = {"cpu": cpu, "entries": entries, "stride_bytes": stride}
+            continue
+
         match = ROW.search(line)
         if not match:
             continue
-        domain, row, freq_raw, volt_raw, src, lval, cores, freq, volt, vc = match.groups()
+        domain, cpu, row, freq_raw, volt_raw, src, lval, cores, freq, volt, vc = match.groups()
         rows.append({
-            "domain": int(domain), "row": int(row),
+            "domain": int(domain), "cpu": int(cpu), "row": int(row),
             "freq_raw": "0x" + freq_raw.lower(),
             "volt_raw": "0x" + volt_raw.lower(),
             "src": int(src), "lval": int(lval), "core_count": int(cores),
@@ -44,12 +55,36 @@ def main():
     for item in rows:
         domains.setdefault(str(item["domain"]), []).append(item)
 
+    baseline_path = Path(__file__).resolve().parents[1] / "expected-stock-frequencies.json"
+    baseline = json.loads(baseline_path.read_text())
+    summary_domains = {}
     for domain in ("0", "1", "2"):
-        if domain not in domains:
-            raise SystemExit(f"FAIL: missing EPSS domain {domain}")
-        indexes = [x["row"] for x in domains[domain]]
-        if indexes != sorted(set(indexes)):
-            raise SystemExit(f"FAIL: duplicate or unordered row indexes in domain {domain}")
+        if domain not in domains or domain not in metadata:
+            raise SystemExit(f"FAIL: missing EPSS dump for domain {domain}")
+        items = domains[domain]
+        meta = metadata[domain]
+        indexes = [x["row"] for x in items]
+        expected_indexes = list(range(meta["entries"]))
+        if indexes != expected_indexes:
+            raise SystemExit(
+                f"FAIL domain {domain}: expected row indexes 0..{meta['entries'] - 1}, got {indexes}"
+            )
+        if any(x["cpu"] != meta["cpu"] for x in items):
+            raise SystemExit(f"FAIL domain {domain}: CPU label differs between header and rows")
+
+        expected_freqs = baseline["domains"][domain]["frequencies"]
+        observed = {x["freq_khz"] for x in items}
+        missing = [f for f in expected_freqs if f not in observed]
+        summary_domains[domain] = {
+            **meta,
+            "rows": len(items),
+            "decoded_frequencies_khz": [x["freq_khz"] for x in items],
+            "raw_frequency_words": [x["freq_raw"] for x in items],
+            "raw_voltage_words": [x["volt_raw"] for x in items],
+            "expected_sysfs_frequencies": len(expected_freqs),
+            "expected_frequencies_missing_from_raw": missing,
+            "expected_table_match": not missing,
+        }
 
     csv_path = out / "epss_raw_rows.csv"
     with csv_path.open("w", newline="") as stream:
@@ -60,20 +95,15 @@ def main():
     summary = {
         "input": str(args.log),
         "total_rows": len(rows),
-        "domains": {
-            domain: {
-                "rows": len(items),
-                "decoded_frequencies_khz": [x["freq_khz"] for x in items],
-                "raw_frequency_words": [x["freq_raw"] for x in items],
-                "raw_voltage_words": [x["volt_raw"] for x in items],
-            }
-            for domain, items in domains.items()
-        },
-        "note": "Decoded rows are preserved in hardware row order. No rows or OPPs are synthesized."
+        "expected_stock_steps": baseline["expected_total_steps"],
+        "domains": summary_domains,
+        "note": "All hardware row indexes are preserved. No rows or OPPs are synthesized."
     }
     json_path = out / "epss_raw_summary.json"
     json_path.write_text(json.dumps(summary, indent=2) + "\n")
+    matched = sum(len(x["expected_frequencies_missing_from_raw"]) == 0 for x in summary_domains.values())
     print(f"PASS: parsed {len(rows)} raw EPSS rows across domains 0, 1 and 2")
+    print(f"Stock frequency cross-check: {matched}/3 domains match the saved sysfs baseline")
     print(f"CSV: {csv_path}")
     print(f"JSON: {json_path}")
 
