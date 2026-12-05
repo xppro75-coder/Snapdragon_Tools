@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: epss-probe-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-psyche:
     runs-on: ubuntu-22.04
