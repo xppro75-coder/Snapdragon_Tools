@@ -23,7 +23,7 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
  	unsigned long cpu;
  
  	c->table = devm_kcalloc(dev, lut_max_entries + 1,
-@@ -458,7 +460,29 @@
+@@ -458,7 +460,30 @@
  	spin_lock_init(&c->skip_data.lock);
  	base_freq = c->reg_bases[REG_FREQ_LUT_TABLE];
  	base_volt = c->reg_bases[REG_VOLT_LUT_TABLE];
