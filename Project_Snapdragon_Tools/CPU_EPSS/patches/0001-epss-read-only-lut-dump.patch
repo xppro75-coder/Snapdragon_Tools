@@ -8,14 +8,14 @@ words plus the values decoded by the existing driver. Do not modify the
 LUT, OPP registration, frequency table, or performance-state index.
 
 ---
- drivers/cpufreq/qcom-cpufreq-hw.c | 12 ++++++------
- 1 file changed, 6 insertions(+), 6 deletions(-)
+ drivers/cpufreq/qcom-cpufreq-hw.c | 17 +++++++++++------
+ 1 file changed, 11 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
 index 0000000..0000000 100644
 --- a/drivers/cpufreq/qcom-cpufreq-hw.c
 +++ b/drivers/cpufreq/qcom-cpufreq-hw.c
-@@ -489,12 +489,14 @@ static struct cpufreq_driver cpufreq_qcom_hw_driver = {
+@@ -442,13 +442,14 @@
  };
  
  static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
@@ -31,7 +31,7 @@ index 0000000..0000000 100644
  	unsigned long cpu;
  
  	c->table = devm_kcalloc(dev, lut_max_entries + 1,
-@@ -508,11 +510,13 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+@@ -462,11 +463,13 @@
  	prev_cc = 0;
  
  	for (i = 0; i < lut_max_entries; i++) {
@@ -47,7 +47,7 @@ index 0000000..0000000 100644
 +		data = volt_raw;
  		volt = (data & GENMASK(11, 0)) * 1000;
  		vc = data & GENMASK(21, 16);
-@@ -525,8 +529,10 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+@@ -479,7 +482,9 @@
  		cur_freq = c->table[i].frequency;
  
 -		dev_dbg(dev, "index=%d freq=%d, core_count %d\n",
@@ -60,7 +60,7 @@ index 0000000..0000000 100644
  
  		if (core_count != c->max_cores) {
  			if (core_count == (c->max_cores - 1)) {
-@@ -613,7 +619,7 @@ static int qcom_cpu_resources_init(struct platform_device *pdev,
+@@ -628,7 +633,7 @@
  	c->xo_rate = xo_rate;
  	c->cpu_hw_rate = cpu_hw_rate;
  
