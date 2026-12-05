@@ -77,62 +77,13 @@ jobs:
           mkdir package
           unzip -q "$src_zip" -d package
           sed -i 's/do.devicecheck=0/do.devicecheck=1/' package/anykernel.sh
-          grep -q '^device.name5=lmi        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-            epss-build.log
-            kernel-sha256.txt
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
+          grep -q '^device.name5=lmi$' package/anykernel.sh
           sed -i '/^device.name5=lmi$/a device.name6=psyche' package/anykernel.sh
-          grep -q '^do.devicecheck=1        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            kernel/Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip
-            epss-build.log
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
-          grep -q '^device.name6=psyche        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            kernel/Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip
-            epss-build.log
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
-          grep -q '^block=boot;        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            kernel/Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip
-            epss-build.log
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
-          grep -q '^is_slot_device=auto;        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            kernel/Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip
-            epss-build.log
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
-          grep -q '^flash_boot;        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            kernel/Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip
-            epss-build.log
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
+          grep -q '^do.devicecheck=1$' package/anykernel.sh
+          grep -q '^device.name6=psyche$' package/anykernel.sh
+          grep -q '^block=boot;$' package/anykernel.sh
+          grep -q '^is_slot_device=auto;$' package/anykernel.sh
+          grep -q '^flash_boot;$' package/anykernel.sh
           ! grep -q '^[[:space:]]*flash_dtbo;' package/anykernel.sh
           test -f package/kernels/dtb
           test ! -e package/dtb
@@ -145,7 +96,8 @@ jobs:
         with:
           name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
           path: |
-            kernel/Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip
+            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
             epss-build.log
+            kernel-sha256.txt
           if-no-files-found: error
           retention-days: 14
