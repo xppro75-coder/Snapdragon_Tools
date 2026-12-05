@@ -116,6 +116,8 @@ The script records every policy's `scaling_available_frequencies`, `scaling_boos
 
 ## What the saved device logs already establish
 
+The full observed sysfs baseline is preserved as [`reference/observed_cpufreq_opp_baseline.csv`](reference/observed_cpufreq_opp_baseline.csv): 56 rows total — 17 LITTLE, 18 BIG and 21 PRIME. Maxima are 1,804,800 / 2,419,200 / 3,187,200 kHz. This CSV is the Linux CPUFreq OPP list from the saved device log, not the raw EPSS register dump; it is the comparison target for the diagnostic kernel's full raw dump.
+
 The saved policy snapshots show the full stock OPP lists already registered:
 - policy0: cpuinfo_max_freq=1804800, scaling_max_freq=1804800.
 - policy4: cpuinfo_max_freq=2419200, while scaling_max_freq was observed at 1670400 (another snapshot: 1862400).
