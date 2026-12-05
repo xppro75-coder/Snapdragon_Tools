@@ -49,6 +49,8 @@ In `arch/arm64/boot/dts/vendor/qcom/kona.dtsi`:
 
 The device tree assigns CPU0–3 to domain 0, CPU4–6 to domain 1, and CPU7 to domain 2. LUT row size is 4 bytes. The driver decodes `src`, `lval`, and `core_count`; voltage words provide `volt_uv` and `vc`. It calls `dev_pm_opp_add()` from the values it reads and stops on its existing duplicate-frequency termination condition.
 
+Detailed source, firmware and implementation findings are preserved in [FINDINGS.md](FINDINGS.md). The canonical sysfs baseline is also stored as [expected-stock-frequencies.json](reference/expected-stock-frequencies.json) for automated raw-LUT comparison.
+
 ## Diagnostic kernel behavior
 
 Overlay: `overlays/drivers/cpufreq/qcom-cpufreq-hw.c`.
@@ -88,7 +90,7 @@ python3 tools/parse_epss_dump.py epss_lut_dmesg.txt --out-dir epss_decoded
 python3 -m unittest discover -s tests -v
 ```
 
-The parser reads the full `EPSS_RAW` pre-pass, writes one CSV per domain, and checks raw bitfields against the decoded values and frequency formula. It verifies domain-to-CPU mapping (0→CPU0, 1→CPU4, 2→CPU7), contiguous row indices and 40 rows per domain by default (`--expected-rows` can override this for another DTS). It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain how the driver distinguishes normal, skip-pair and boost-flagged rows. The saved Mi 12X sysfs baseline already contains all 56 stock OPPs in its available-frequency tables; the boost list is still captured for completeness, but missing boost entries are not the observed cause of the current policy caps. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
+The parser reads the full `EPSS_RAW` pre-pass, writes one CSV per domain and a JSON summary, independently decodes both raw bitfields, verifies domain-to-CPU mapping (0→CPU0, 1→CPU4, 2→CPU7), contiguous row indices and 40 rows per domain by default. It also checks that every saved sysfs OPP appears in the raw dump and reports extra raw frequencies; `--expected-rows` and `--baseline` can be overridden for another DTS/device. It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain how the driver distinguishes normal, skip-pair and boost-flagged rows. The saved Mi 12X sysfs baseline already contains all 56 stock OPPs in its available-frequency tables; the boost list is still captured for completeness, but missing boost entries are not the observed cause of the current policy caps. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
 
 ## Driver behavior discovered in the pinned source
 
