@@ -29,8 +29,10 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
  	base_volt = c->reg_bases[REG_VOLT_LUT_TABLE];
 +
 +	/* Full read-only pass: capture every LUT entry, including tail rows. */
-+	dev_info(dev, "EPSS_DUMP_BEGIN cpu=%u entries=%u stride=%u\n",
-+		 cpumask_first(&c->related_cpus), lut_max_entries, lut_row_size);
++	dev_info(dev, "EPSS_DUMP_BEGIN cpu=%u entries=%u stride=%u "
++		 "xo_rate=%lu cpu_hw_rate=%lu\n",
++		 cpumask_first(&c->related_cpus), lut_max_entries, lut_row_size,
++		 c->xo_rate, c->cpu_hw_rate);
 +	for (i = 0; i < lut_max_entries; i++) {
 +		raw_freq = readl_relaxed(base_freq + i * lut_row_size);
 +		raw_volt = readl_relaxed(base_volt + i * lut_row_size);
