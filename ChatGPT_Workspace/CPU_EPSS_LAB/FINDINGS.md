@@ -153,3 +153,8 @@ The current kernel build is a MIUI-only, boot-partition-only AnyKernel package w
 ### Final module gate
 
 Do not rewrite the EPSS LUT or invent OPPs. First boot-test the corrected read-only probe, capture all three raw tables and one synchronized runtime policy/thermal snapshot with FKM power saving disabled. Only if the capture proves a separate nonthermal userspace policy cap remains after all cooling requests are clear should a guarded policy-restorer module be considered.
+
+
+### PICO 4 / Snapdragon XR2 cross-check
+
+A public PICO 4 investigation on SM8250 independently confirms the EPSS register windows and SRC/CORE_COUNT/LVAL plus voltage-index/value bitfields. It is useful as a read-only format cross-check, not as a Mi 12X baseline. Its probe groups four adjacent words for display; the pinned Mi 12X Xiaomi driver reads base + i × lut_row_size, and its DTS property is 4, so the Mi 12X parser must follow the 4-byte stride. The PICO 4's 2.8416 GHz PRIME ceiling must not be copied to the Mi 12X, whose saved sysfs baseline reaches 3.1872 GHz. No PICO 4 perf-state write experiment will be reproduced.
