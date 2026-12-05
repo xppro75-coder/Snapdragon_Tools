@@ -59,7 +59,7 @@ jobs:
           start = s.index("# ------------- Building for AOSP -------------")
           marker = "# ------------- End of Building for AOSP -------------"
           end = s.index(marker, start) + len(marker)
-          s = s[:start] + "# AOSP build skipped: this diagnostic job targets MIUI only.\\n" + s[end:]
+          s = s[:start] + "# AOSP build skipped: this diagnostic job targets MIUI only.\n" + s[end:]
           p.write_text(s)
           PY
 
@@ -82,58 +82,18 @@ jobs:
           import re
           p = Path("package/anykernel.sh")
           s = p.read_text()
-          s, n = re.subn(r"(?m)^do\\.devicecheck=.*$", "do.devicecheck=1", s, count=1)
+          s, n = re.subn(r"(?m)^do\.devicecheck=.*$", "do.devicecheck=1", s, count=1)
           if n != 1:
               raise SystemExit("Could not enable the AnyKernel device check")
-          s = re.sub(r"(?m)^device\\.name\\d+=.*\\n?", "", s)
-          marker = "do.systemless=1\\n"
+          s = re.sub(r"(?m)^device\.name\d+=.*\n?", "", s)
+          marker = "do.systemless=1\n"
           if marker not in s:
               raise SystemExit("Could not locate AnyKernel properties block")
-          s = s.replace(marker, marker + "device.name1=psyche\\n", 1)
+          s = s.replace(marker, marker + "device.name1=psyche\n", 1)
           p.write_text(s)
           PY
-          grep -q '^do.devicecheck=1          grep -q '^block=boot;$' package/anykernel.sh
-          grep -q '^is_slot_device=auto;$' package/anykernel.sh
-          grep -q '^flash_boot;$' package/anykernel.sh
-          ! grep -q '^[[:space:]]*flash_dtbo;' package/anykernel.sh
-          test -f package/kernels/dtb
-          test ! -e package/dtb
-          (cd package && zip -qr9 ../Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip .)
-          unzip -t Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-          sha256sum Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip > kernel-sha256.txt
-
-      - name: Upload diagnostic MIUI kernel and build log
-        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-            epss-build.log
-            kernel-sha256.txt
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
-          grep -q '^device.name1=psyche          grep -q '^block=boot;$' package/anykernel.sh
-          grep -q '^is_slot_device=auto;$' package/anykernel.sh
-          grep -q '^flash_boot;$' package/anykernel.sh
-          ! grep -q '^[[:space:]]*flash_dtbo;' package/anykernel.sh
-          test -f package/kernels/dtb
-          test ! -e package/dtb
-          (cd package && zip -qr9 ../Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip .)
-          unzip -t Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-          sha256sum Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip > kernel-sha256.txt
-
-      - name: Upload diagnostic MIUI kernel and build log
-        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-            epss-build.log
-            kernel-sha256.txt
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
+          grep -q '^do.devicecheck=1$' package/anykernel.sh
+          grep -q '^device.name1=psyche$' package/anykernel.sh
           test "$(grep -Ec '^device.name[0-9]+=' package/anykernel.sh)" -eq 1
           ! grep -Eq '^device.name[2-9]=' package/anykernel.sh
           grep -q '^block=boot;$' package/anykernel.sh
