@@ -45,11 +45,11 @@ The user's earlier runtime policy observations included a 1670400 kHz cap on pol
 
 ## Patch behavior
 
-At boot, each EPSS row reached by the existing LUT scan emits one line:
+At boot, a separate read-only pass walks all `lut_max_entries` entries in each domain before the normal CPUFreq parser runs. This includes tail rows after the normal parser would stop at its duplicate-frequency terminator. Each 4-byte entry emits one line:
 
-`EPSS_RAW domain=N row=N freq_raw=0x........ volt_raw=0x........ src=N lval=N core_count=N freq_khz=N volt_uv=N vc=N`
+`EPSS_DUMP_BEGIN domain=N cpu=N entries=N stride=N`, then `EPSS_RAW domain=N cpu=N row=N freq_raw=0x........ volt_raw=0x........ src=N lval=N core_count=N freq_khz=N volt_uv=N vc=N` for every row, and `EPSS_DUMP_END`.
 
-The log is emitted before the driver's existing core-count/boost-row handling. The patch does not change the row data or the driver's table entries.
+The log is emitted before the driver's existing core-count/boost-row handling. The diagnostic pass does not change row data or the driver's table entries. The original CPUFreq parser runs afterward without modification.
 
 ## Build and verification
 
