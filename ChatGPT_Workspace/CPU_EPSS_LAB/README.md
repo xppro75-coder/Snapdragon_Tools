@@ -121,9 +121,9 @@ The saved policy snapshots show the full stock OPP lists already registered:
 - policy4: cpuinfo_max_freq=2419200, while scaling_max_freq was observed at 1670400 (another snapshot: 1862400).
 - policy7: cpuinfo_max_freq=3187200, while scaling_max_freq was observed at 1632000 (another snapshot: 1977600).
 
-A separate thermal snapshot recorded thermal-cpufreq-4 at cooling state 8/17 and thermal-cpufreq-7 at 13/20; the device-tree link dump maps thermal_zone28's two cooling links to those two CPUFreq cooling devices. Another captured thermal-zone listing identifies thermal_zone28 as pop-mem-step at 47.5°C. This strongly points to active thermal cooling as a source of the lower BIG/PRIME policy maxima, rather than missing EPSS OPP rows. The snapshots were collected at different times, so the exact cap-to-temperature correlation must be rechecked in one synchronized capture.
+The same device snapshot recorded thermal-cpufreq-4 at cooling state 8/17 and thermal-cpufreq-7 at 13/20, with policy4 capped at 1,670,400 kHz and policy7 at 1,632,000 kHz. This is an exact match for the pinned kernel's `drivers/thermal/cpu_cooling.c`: for ascending frequency tables it selects `idx = max_level - state`. BIG has 18 entries, so `17 - 8 = 9`, and policy4 row 9 is 1,670,400 kHz. PRIME has 21 entries, so `20 - 13 = 7`, and policy7 row 7 is 1,632,000 kHz. The thermal-zone link dump maps thermal_zone28's two cooling links to those two CPUFreq cooling devices; another captured thermal-zone listing identifies thermal_zone28 as pop-mem-step at 47.5°C. This confirms the observed lower maxima are being applied by the thermal cooling framework, not caused by missing OPP rows.
 
-The final Magisk module must not force scaling_max_freq to cpuinfo_max_freq while a relevant thermal cooling device is active. It should restore a normal policy ceiling only when thermal and power constraints are inactive, and must leave kernel thermal cooling in control.
+The final Magisk module must not force scaling_max_freq to cpuinfo_max_freq while a relevant thermal cooling device is active. The kernel already restores the ceiling as the cooling state returns to zero. A module is only justified if a separate userspace power/profile writer keeps a lower limit after thermal cooling has cleared; it must detect that condition and leave thermal cooling in control.
 
 ## Next decision gate
 
@@ -139,3 +139,5 @@ Preserve the user's measured Mi 12X PRIME reference of **3,187,200 kHz**. Do not
 ## Comparative external reference (not a device baseline)
 
 The community repository [PixelOSPluss/research-sm8250](https://github.com/PixelOSPluss/research-sm8250) independently documents the same EPSS-driven SM8250 CPUFreq architecture and lists example OPPs for Snapdragon 865/865+. Its Prime ceiling differs from this Mi 12X's observed 3,187,200 kHz, so those lists are comparison material only and must not be copied into the Mi 12X module. The original Linux SM8250 CPUFreq support series also documents the EPSS register offsets and 4-byte LUT row layout: [LKML patch series](https://lore.kernel.org/lkml/20200908075716.30357-1-manivannan.sadhasivam%40linaro.org/).
+
+Thermal cooling implementation reference: [pinned cpu_cooling.c](https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod/blob/262e587588a28c250c8bb4cc11256840d3c67d8c/drivers/thermal/cpu_cooling.c) — `get_state_freq()` maps the cooling state to the descending index for ascending CPUFreq tables, and `cpufreq_set_cur_state()` calls `cpufreq_update_policy()`.
