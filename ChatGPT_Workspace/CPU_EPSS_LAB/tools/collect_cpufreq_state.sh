@@ -13,6 +13,12 @@ getprop ro.boot.slot_suffix
 cat /proc/cmdline 2>/dev/null
 
 echo
+echo
+echo "=== ANDROID POWER / THERMAL SERVICE ==="
+settings get global low_power 2>/dev/null
+dumpsys thermalservice 2>/dev/null | head -n 250
+ps -A 2>/dev/null | grep -iE 'thermal|powerhal|power-hal|franco|fkm' || true
+
 echo "=== CPUFREQ POLICIES (normal + boost tables) ==="
 for p in /sys/devices/system/cpu/cpufreq/policy*; do
     [ -d "$p" ] || continue
