@@ -59,13 +59,23 @@ for c in 0 4 7; do
 done
 
 echo
-echo "=== THERMAL ZONES ==="
+echo "=== THERMAL ZONES / TRIP POINTS / COOLING MAPS ==="
 for z in /sys/class/thermal/thermal_zone*; do
     [ -d "$z" ] || continue
     echo "### $z"
-    [ -r "$z/type" ] && cat "$z/type"
-    [ -r "$z/temp" ] && cat "$z/temp"
-    [ -r "$z/policy" ] && cat "$z/policy"
+    for a in type temp policy mode; do
+        [ -r "$z/$a" ] && echo "$a=$(cat "$z/$a")"
+    done
+    for f in "$z"/trip_point_*_temp "$z"/trip_point_*_type; do
+        [ -r "$f" ] && echo "$(basename "$f")=$(cat "$f")"
+    done
+    for l in "$z"/cdev*; do
+        [ -L "$l" ] || continue
+        echo "link $(basename "$l") -> $(readlink "$l")"
+        for a in trip_point upper_limit lower_limit weight; do
+            [ -r "$l/$a" ] && echo "  $a=$(cat "$l/$a")"
+        done
+    done
 done
 
 echo
