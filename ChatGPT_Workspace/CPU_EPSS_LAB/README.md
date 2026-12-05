@@ -23,6 +23,20 @@ This build is pinned to the exact upstream source revision used by the kernel ar
 
 This avoids accidentally building against the unrelated `android14-stable-mod` source line. The upstream README identifies the pinned branch as LineageOS 22.1-based, supports `psyche`, and says its MIUI variant supports MIUI/HyperOS as well as Android 11–15. The diagnostic CI builds the MIUI variant for `psyche`.
 
+## Cross-check against Xiaomi's original Mi 12X source
+
+The custom build base is not the only evidence. Xiaomi's official open-source trees contain the original Mi 12X (psyche) Android R kernel and device tree:
+
+- Kernel: [MiCode/Xiaomi_Kernel_OpenSource, branch psyche-r-oss](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/psyche-r-oss), branch commit `23687c38279551b4a92ad0b20e132964c334cbb6`.
+- Original driver: `drivers/cpufreq/qcom-cpufreq-hw.c`, blob `e19c434044d17ebbd9d2f852a5bbf1d9b359186e`.
+- Device tree: [MiCode/kernel_devicetree, branch psyche-r-oss](https://github.com/MiCode/kernel_devicetree/tree/psyche-r-oss), branch commit `740e3cadc4b5d4acfb2850846d3f8cb534c7243a`.
+- Original Kona DTS: `qcom/kona.dtsi`, blob `3497919fe01af33db0f3f39b42d488dceb07e822`.
+- Binding: `bindings/cpufreq/cpufreq-qcom-hw.txt`, blob `1208f624a6e71605cf32efb5208a0d43ca127118`.
+
+The Xiaomi driver independently confirms the same frequency/voltage LUT offsets, `CORE_COUNT_VAL` bits 18:16, `dev_pm_opp_add()` registration, normal/boost/skip classification, and the conditional DCVSH interrupt path. The original Xiaomi DTS confirms the three domains and `max_cores=4` assignments. This validates that the diagnostic patch is observing the real Mi 12X hardware path, not a guessed OPP model.
+
+The separate Xiaomi `qcom-cpufreq-hw-debug.c` file is not a raw LUT dumper: it exposes PERF_STATE/cycle-counter/status registers and has trace-control write operations. We are not enabling or using that write-capable trace interface; the lab's driver overlay only adds read-side logging around the existing LUT reads.
+
 ## EPSS layout verified in the pinned source
 
 In `arch/arm64/boot/dts/vendor/qcom/kona.dtsi`:
