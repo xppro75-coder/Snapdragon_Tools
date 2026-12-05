@@ -1,0 +1,71 @@
+# Snapdragon 870 EPSS research — read-only probe
+
+Target: Xiaomi Mi 12X (`psyche`), SM8250 / Snapdragon 870  
+Kernel source: `liyafe1997/kernel_xiaomi_sm8250_mod`  
+Pinned source commit: `262e587588a28c250c8bb4cc11256840d3c67d8c`  
+Source branch at audit: `android15-lineage22-mod`
+
+## Objective
+
+Build a diagnostic kernel that records the three live EPSS frequency/voltage LUTs exactly as the Qualcomm driver reads them. This is the evidence-gathering stage before designing any CPU table override module.
+
+**This patch is read-only with respect to EPSS registers.** It adds boot-log output only. It does not write the LUT windows, alter the performance-state index, add synthetic OPPs, or change the CPU frequency table policy.
+
+The unmodified driver continues its normal operation: it reads the LUT and writes the selected row index to the performance-state register when CPUFreq requests a transition.
+
+## Hardware map confirmed in the kernel DTS
+
+| Domain | CPUs | Base | Frequency LUT | Voltage LUT | Performance-state index |
+|---|---|---:|---:|---:|---:|
+| 0 | 0–3 LITTLE | `0x18591000` | `+0x100` | `+0x200` | `+0x320` |
+| 1 | 4–6 GOLD | `0x18592000` | `+0x100` | `+0x200` | `+0x320` |
+| 2 | 7 PRIME | `0x18593000` | `+0x100` | `+0x200` | `+0x320` |
+
+The DTS sets `qcom,lut-row-size = <4>`. The driver decodes the frequency word using `src`, `lval`, and the XO/alternate clock rates; voltage is decoded from the voltage word. The patch logs both original 32-bit words and the driver's decoded values.
+
+## Known CPUFreq baseline from EPSS Probe 0.8
+
+These are the previously observed `scaling_available_frequencies` values in kHz, not fabricated OPPs and not raw MMIO words.
+
+### LITTLE — CPU0, 17 values
+
+`300000 403200 518400 614400 691200 787200 883200 979200 1075200 1171200 1248000 1344000 1420800 1516800 1612800 1708800 1804800`
+
+### GOLD — CPU4, 18 values
+
+`710400 825600 940800 1056000 1171200 1286400 1382400 1478400 1574400 1670400 1766400 1862400 1958400 2054400 2150400 2246400 2342400 2419200`
+
+### PRIME — CPU7, 21 values
+
+`844800 960000 1075200 1190400 1305600 1401600 1516800 1632000 1747200 1862400 1977600 2073600 2169600 2265600 2361600 2457600 2553600 2649600 2745600 2841600 3187200`
+
+Total: **56 reported stock frequency steps**.
+
+The user's earlier runtime policy observations included a 1670400 kHz cap on policy4. Do not confuse a runtime `scaling_max_freq` cap (for example from a power-saving profile) with the underlying available-frequency table.
+
+## Patch behavior
+
+At boot, each EPSS row reached by the existing LUT scan emits one line:
+
+`EPSS_RAW domain=N row=N freq_raw=0x........ volt_raw=0x........ src=N lval=N core_count=N freq_khz=N volt_uv=N vc=N`
+
+The log is emitted before the driver's existing core-count/boost-row handling. The patch does not change the row data or the driver's table entries.
+
+## Build and verification
+
+The GitHub Actions workflow in `.github/workflows/epss-probe-build.yml`:
+1. checks out the exact upstream kernel commit above;
+2. applies `patches/0001-epss-read-only-lut-dump.patch`;
+3. builds the `psyche_defconfig` Image and DTBs using the kernel project's Proton Clang toolchain;
+4. uploads build outputs and hashes as a workflow artifact.
+
+A successful compile is **not** a device boot test. The artifact is diagnostic-only and is not a flashable installer. Do not write it to boot/vendor_boot until it has been reviewed and explicitly approved.
+
+## Next analysis gate
+
+After the probe is boot-tested, collect:
+- all `EPSS_RAW` lines from dmesg;
+- `scaling_available_frequencies` for CPU0, CPU4 and CPU7;
+- the kernel build fingerprint and image SHA-256.
+
+Decode all three raw LUTs, preserve row indices and voltage-corner information, and reconcile the decoded rows against the 56-value sysfs baseline. Only then design a table override. No guessed LUT offsets, synthetic OPPs, or direct EPSS MMIO writes are permitted.
