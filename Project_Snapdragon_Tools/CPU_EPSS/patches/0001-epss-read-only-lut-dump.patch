@@ -1,74 +1,55 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Snapdragon Tools Research <research@localhost>
 Date: Sun, 6 Dec 2026 00:00:00 +0000
-Subject: [PATCH] cpufreq: qcom-hw: log raw EPSS LUT rows read-only
+Subject: [PATCH] cpufreq: qcom-hw: dump every EPSS LUT row read-only
 
-Add domain-tagged boot log lines containing the raw frequency and voltage
-words plus the values decoded by the existing driver. Do not modify the
-LUT, OPP registration, frequency table, or performance-state index.
+Add a separate read-only pass over all LUT entries before the normal
+CPUFreq parser. This captures tail rows even when the normal parser stops
+at its duplicate-frequency terminator. No EPSS register is written and
+the existing CPUFreq/OPP parsing path is left unchanged.
 
 ---
- drivers/cpufreq/qcom-cpufreq-hw.c | 19 +++++++++++++------
- 1 file changed, 13 insertions(+), 6 deletions(-)
-
 diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
-index 0000000..0000000 100644
 --- a/drivers/cpufreq/qcom-cpufreq-hw.c
 +++ b/drivers/cpufreq/qcom-cpufreq-hw.c
-@@ -442,12 +442,14 @@
- };
- 
+@@ -444,2 +444,3 @@
  static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 -				    struct cpufreq_qcom *c)
 +				    struct cpufreq_qcom *c,
 +				    int domain_index)
- {
- 	struct device *dev = &pdev->dev, *cpu_dev;
- 	void __iomem *base_freq, *base_volt;
- 	u32 data, src, lval, i, core_count, prev_cc, prev_freq, cur_freq, volt;
- 	u32 vc;
-+	u32 freq_raw, volt_raw;
+@@ -450,2 +451,4 @@
+-	u32 vc;
++	u32 vc;
++	u32 raw_freq, raw_volt, raw_src, raw_lval, raw_core_count;
++	u32 raw_vc, raw_uv, raw_khz;
  	unsigned long cpu;
- 
- 	c->table = devm_kcalloc(dev, lut_max_entries + 1,
-@@ -462,11 +464,13 @@
- 	prev_cc = 0;
- 
- 	for (i = 0; i < lut_max_entries; i++) {
--		data = readl_relaxed(base_freq + i * lut_row_size);
-+		freq_raw = readl_relaxed(base_freq + i * lut_row_size);
-+		data = freq_raw;
- 		src = (data & GENMASK(31, 30)) >> 30;
- 		lval = data & GENMASK(7, 0);
- 		core_count = CORE_COUNT_VAL(data);
- 
--		data = readl_relaxed(base_volt + i * lut_row_size);
-+		volt_raw = readl_relaxed(base_volt + i * lut_row_size);
-+		data = volt_raw;
- 		volt = (data & GENMASK(11, 0)) * 1000;
- 		vc = data & GENMASK(21, 16);
-@@ -479,7 +483,10 @@
- 		cur_freq = c->table[i].frequency;
- 
--		dev_dbg(dev, "index=%d freq=%d, core_count %d\n",
--			i, c->table[i].frequency, core_count);
-+		dev_info(dev, "EPSS_RAW domain=%d row=%u freq_raw=0x%08x "
+@@ -460,0 +463,24 @@
++	/* Full read-only pass: capture every LUT entry, including tail rows. */
++	dev_info(dev, "EPSS_DUMP_BEGIN domain=%d cpu=%u entries=%u stride=%u\n",
++		 domain_index, cpumask_first(&c->related_cpus),
++		 lut_max_entries, lut_row_size);
++	for (i = 0; i < lut_max_entries; i++) {
++		raw_freq = readl_relaxed(base_freq + i * lut_row_size);
++		raw_volt = readl_relaxed(base_volt + i * lut_row_size);
++		raw_src = (raw_freq & GENMASK(31, 30)) >> 30;
++		raw_lval = raw_freq & GENMASK(7, 0);
++		raw_core_count = CORE_COUNT_VAL(raw_freq);
++		raw_uv = (raw_volt & GENMASK(11, 0)) * 1000;
++		raw_vc = raw_volt & GENMASK(21, 16);
++		raw_khz = raw_src ? c->xo_rate * raw_lval / 1000 :
++				    c->cpu_hw_rate / 1000;
++		dev_info(dev,
++			 "EPSS_RAW domain=%d cpu=%u row=%u freq_raw=0x%08x "
 +			 "volt_raw=0x%08x src=%u lval=%u core_count=%u "
 +			 "freq_khz=%u volt_uv=%u vc=%u\n",
-+			 domain_index, i, freq_raw, volt_raw, src, lval,
-+			 core_count, c->table[i].frequency, volt, vc);
- 
- 		if (core_count != c->max_cores) {
- 			if (core_count == (c->max_cores - 1)) {
-@@ -628,7 +635,7 @@
- 	c->xo_rate = xo_rate;
- 	c->cpu_hw_rate = cpu_hw_rate;
- 
++			 domain_index, cpumask_first(&c->related_cpus), i,
++			 raw_freq, raw_volt, raw_src, raw_lval,
++			 raw_core_count, raw_khz, raw_uv, raw_vc);
++	}
++	dev_info(dev, "EPSS_DUMP_END domain=%d cpu=%u\n",
++		 domain_index, cpumask_first(&c->related_cpus));
+@@ -628,1 +655,1 @@
 -	ret = qcom_cpufreq_hw_read_lut(pdev, c);
 +	ret = qcom_cpufreq_hw_read_lut(pdev, c, index);
- 	if (ret) {
- 		dev_err(dev, "Domain-%d failed to read LUT\n", index);
- 		return ret;
- }
 -- 
 2.43.0
