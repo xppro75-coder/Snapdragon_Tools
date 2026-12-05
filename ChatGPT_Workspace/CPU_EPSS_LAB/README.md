@@ -56,8 +56,10 @@ Overlay: `overlays/drivers/cpufreq/qcom-cpufreq-hw.c`.
 The overlay is the full driver file copied from the pinned commit, with a small read-only diagnostic addition:
 - enabled by default for `qcom,cpufreq-hw-epss`;
 - can be disabled with kernel parameter `epss_dump_lut=0`;
-- logs domain, row index, raw frequency and voltage words, decoded fields, calculated kHz/uV, XO rate and alternate CPU hardware rate;
-- includes the first repeated/terminating row because logging occurs before the driver's existing termination check.
+- runs a separate pre-pass before the normal OPP parser and reads every row up to `lut_max_entries` in all three domains;
+- emits `EPSS_RAW` records with domain, CPU, row index, raw frequency/voltage words, decoded fields, calculated kHz/uV, XO rate and alternate CPU hardware rate;
+- continues through rows after the normal parser's first duplicate-frequency terminator.
+
 
 No EPSS register write was added. Existing CPUFreq control flow is otherwise unchanged.
 
