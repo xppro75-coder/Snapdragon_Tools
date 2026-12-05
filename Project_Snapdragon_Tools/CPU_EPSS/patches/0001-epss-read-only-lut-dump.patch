@@ -31,7 +31,7 @@ index 0000000..0000000 100644
  	unsigned long cpu;
  
  	c->table = devm_kcalloc(dev, lut_max_entries + 1,
-@@ -508,7 +510,8 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+@@ -508,11 +510,13 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
  	prev_cc = 0;
  
  	for (i = 0; i < lut_max_entries; i++) {
@@ -47,7 +47,7 @@ index 0000000..0000000 100644
 +		data = volt_raw;
  		volt = (data & GENMASK(11, 0)) * 1000;
  		vc = data & GENMASK(21, 16);
-@@ -525,8 +528,10 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+@@ -525,8 +529,10 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
  		cur_freq = c->table[i].frequency;
  
 -		dev_dbg(dev, "index=%d freq=%d, core_count %d\n",
@@ -60,7 +60,7 @@ index 0000000..0000000 100644
  
  		if (core_count != c->max_cores) {
  			if (core_count == (c->max_cores - 1)) {
-@@ -613,7 +618,7 @@ static int qcom_cpu_resources_init(struct platform_device *pdev,
+@@ -613,7 +619,7 @@ static int qcom_cpu_resources_init(struct platform_device *pdev,
  	c->xo_rate = xo_rate;
  	c->cpu_hw_rate = cpu_hw_rate;
  
