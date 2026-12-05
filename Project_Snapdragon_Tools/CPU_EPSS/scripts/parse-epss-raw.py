@@ -6,11 +6,10 @@ import json
 import re
 from pathlib import Path
 
-BEGIN = re.compile(
-    r"EPSS_DUMP_BEGIN domain=(\d+) cpu=(\d+) entries=(\d+) stride=(\d+)"
-)
+CPU_TO_DOMAIN = {0: "0", 4: "1", 7: "2"}
+BEGIN = re.compile(r"EPSS_DUMP_BEGIN cpu=(\d+) entries=(\d+) stride=(\d+)")
 ROW = re.compile(
-    r"EPSS_RAW domain=(\d+) cpu=(\d+) row=(\d+) "
+    r"EPSS_RAW cpu=(\d+) row=(\d+) "
     r"freq_raw=0x([0-9a-fA-F]{8}) volt_raw=0x([0-9a-fA-F]{8}) "
     r"src=(\d+) lval=(\d+) core_count=(\d+) "
     r"freq_khz=(\d+) volt_uv=(\d+) vc=(\d+)"
@@ -30,16 +29,23 @@ def main():
     for line_no, line in enumerate(args.log.read_text(errors="replace").splitlines(), 1):
         begin = BEGIN.search(line)
         if begin:
-            domain, cpu, entries, stride = map(int, begin.groups())
-            metadata[str(domain)] = {"cpu": cpu, "entries": entries, "stride_bytes": stride}
+            cpu, entries, stride = map(int, begin.groups())
+            if cpu not in CPU_TO_DOMAIN:
+                raise SystemExit(f"FAIL: unexpected EPSS representative CPU {cpu}")
+            domain = CPU_TO_DOMAIN[cpu]
+            metadata[domain] = {"cpu": cpu, "entries": entries, "stride_bytes": stride}
             continue
 
         match = ROW.search(line)
         if not match:
             continue
-        domain, cpu, row, freq_raw, volt_raw, src, lval, cores, freq, volt, vc = match.groups()
+        cpu, row, freq_raw, volt_raw, src, lval, cores, freq, volt, vc = match.groups()
+        cpu = int(cpu)
+        if cpu not in CPU_TO_DOMAIN:
+            raise SystemExit(f"FAIL: unexpected EPSS representative CPU {cpu}")
+        domain = CPU_TO_DOMAIN[cpu]
         rows.append({
-            "domain": int(domain), "cpu": int(cpu), "row": int(row),
+            "domain": int(domain), "cpu": cpu, "row": int(row),
             "freq_raw": "0x" + freq_raw.lower(),
             "volt_raw": "0x" + volt_raw.lower(),
             "src": int(src), "lval": int(lval), "core_count": int(cores),
