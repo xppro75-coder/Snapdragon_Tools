@@ -49,14 +49,16 @@ The legacy `common.sh` contains an old display-rate transformation and edits DTB
 
 ## 3. Verified project baseline to preserve
 
-The following is project history/context, not a claim that its ZIP is currently stored in this repository:
+The following is the current project baseline confirmed from the prior project conversation (2026-12-01):
 
-- `Snapdragon Stock Tools 1.0.2 BETA` is the known-good baseline for the Adreno 650 stock-table restore.
-- It successfully wrote the patched image to active `vendor_boot_a`; the device booted and the GPU frequencies were verified after reboot.
-- Preserve 1.0.2 behavior as the reference implementation. Do not replace it with the legacy 3.1 code.
-- The earlier 1.0.1 output-only patch workflow and the 1.0.2 write workflow are distinct milestones and should be documented separately.
+- **Canonical latest working build:** `SDM_870_Stock_Tools_Psyche_1.0.5_BETA_no_144_final.zip`.
+- Version: `1.0.5 BETA`; the 144 Hz diagnostic/menu item, its scripts, and related logic were removed. Keep the device's stock 60/90/120 Hz modes.
+- Recorded SHA-256: `cbba769edbcae2489a46be305ea97795041745b0633b5caaa35a5d4db5d1f354`.
+- The archive was reported structurally checked, but not TWRP-install tested at that time.
+- Earlier device validation also confirmed the 1.0.5 GPU/DTBO line as the working baseline; the user explicitly said not to substitute 1.0.2.
+- `1.0.2 BETA` is an earlier successful Adreno 650/vendor_boot milestone, not the current canonical project build.
 
-The 1.0.2 ZIP/source was not found in the current repository tree or in the targeted Library search during this audit. It must be supplied or located before an exact source-level import or byte-for-byte preservation can be performed.
+The exact 1.0.5 ZIP was not present in the current GitHub tree, current Library search results, or this runtime's mounted `/mnt/data` files during the 2026-12-06 recovery attempt. The exact archive is required for byte-for-byte preservation and upload; do not reconstruct or rename a different build as 1.0.5.
 
 ## 4. Required engineering direction
 
