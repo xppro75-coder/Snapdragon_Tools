@@ -1,0 +1,35 @@
+name: EPSS tools tests
+
+on:
+  push:
+    paths:
+      - 'ChatGPT_Workspace/CPU_EPSS_LAB/tools/**'
+      - 'ChatGPT_Workspace/CPU_EPSS_LAB/tests/**'
+      - '.github/workflows/test-epss-tools.yml'
+  pull_request:
+    paths:
+      - 'ChatGPT_Workspace/CPU_EPSS_LAB/tools/**'
+      - 'ChatGPT_Workspace/CPU_EPSS_LAB/tests/**'
+      - '.github/workflows/test-epss-tools.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ChatGPT_Workspace/CPU_EPSS_LAB
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run EPSS parser unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Validate Android collector shell syntax
+        run: sh -n tools/collect_cpufreq_state.sh
