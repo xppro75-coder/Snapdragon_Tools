@@ -67,7 +67,7 @@ A read-only EPSS diagnostic kernel project is under `ChatGPT_Workspace/CPU_EPSS_
 
 - Build source: `liyafe1997/kernel_xiaomi_sm8250_mod`, pinned commit `262e587588a28c250c8bb4cc11256840d3c67d8c`.
 - This is the source revision named by the existing MIUI kernel ZIP in `Project_Snapdragon_Tools/MI12X/Kernel_MIUI_psyche_NoKernelSU_20260715_021211_anykernel3_262e5875.zip` (22,132,904 bytes).
-- Cross-checked against Xiaomi's original `MiCode/Xiaomi_Kernel_OpenSource` and `MiCode/kernel_devicetree` branches `psyche-r-oss`: same EPSS driver architecture and three-domain mapping.
+- Cross-checked against Xiaomi's original `MiCode/Xiaomi_Kernel_OpenSource` and `MiCode/kernel_devicetree` branches `psyche-r-oss` and `munch-s-oss`: the Kona CPUFreq hardware block and CPU-to-domain mapping are identical. A public Munch/PitchKernel release reports its 2.8416 GHz PRIME ceiling as hardware-enforced by `qcom_cpufreq_hw_read_lut`; do not copy that Munch ceiling to the Mi 12X, whose saved table reaches 3.1872 GHz.
 - Domain map: 0 LITTLE CPU0–3 at `0x18591000`; 1 BIG CPU4–6 at `0x18592000`; 2 PRIME CPU7 at `0x18593000`. Frequency LUT `+0x100`, voltage LUT `+0x200`, PERF_STATE `+0x320`, row stride 4 bytes.
 - DTS sets `max_cores=4` for all domains. The qcom driver reads the hardware LUT and registers OPPs; no static frequency arrays are supplied in this DTS.
 
@@ -97,11 +97,14 @@ FKM's Battery/Power Saving profile explicitly lowers CPU frequencies. Disable th
 
 - Overlay: `overlays/drivers/cpufreq/qcom-cpufreq-hw.c`.
 - It performs a separate read-only pre-pass over every `lut_max_entries` row before the normal parser can stop at a duplicate frequency. It logs `EPSS_RAW` for every row in each domain, including rows after the driver's terminator. No EPSS register writes, synthetic OPPs, or voltage changes.
-- Parser: `tools/parse_epss_dump.py`; unit tests: `tests/test_epss_parser.py`.
-- Device collector: `tools/collect_cpufreq_state.sh`; records normal/boost OPP lists, policy caps, cooling-device states, thermal-zone trip points and cdev links, Android thermal service, power mode and kernel logs.
+- Parser: `tools/parse_epss_dump.py`; unit tests: `tests/test_epss_parser.py`. It independently decodes raw frequency and voltage words, requires 40 rows/domain by default, and compares the raw frequency set against `reference/expected-stock-frequencies.json`.
+- Baselines: `reference/expected-stock-frequencies.json` and `reference/observed_cpufreq_opp_baseline.csv`; detailed captured cdev/policy mapping: `reference/thermal_policy_snapshot.md`.
+- Device collector: `tools/collect_cpufreq_state.sh`; records normal/boost OPP lists, policy caps, cooling-device states, thermal-zone trip points and cdev links, Android thermal service, power mode and relevant process list.
 - Workflow: `.github/workflows/build-epss-diagnostic-kernel.yml`; MIUI-only build against the pinned source and Proton Clang 20210522.
-- Installer hardening: device check enabled for `psyche`; `block=boot`, `is_slot_device=auto`; no DTBO or vendor_boot flashing. On the user's current slot A setup, it targets active `boot_a` without switching slots.
-- Current correct full-raw build: GitHub Actions run **#6**, ID `47577615691`, currently in progress at toolchain installation. Run #5 used the earlier unshifted raw voltage-code field and must not be used for final EPSS decoding. Run #6 contains the corrected `raw_vc` extraction and a workflow assertion.
+- Installer hardening: device check enabled and allowlist restricted to exactly `device.name1=psyche`; `block=boot`, `is_slot_device=auto`, `flash_boot`; no DTBO or vendor_boot flashing. On the user's current slot A setup, it targets active `boot_a` without switching slots.
+- Current correct full-raw build candidate: GitHub Actions run **#8**, ID `47578786242`. Parser tests, pinned source checkout and overlay assertions have passed; toolchain installation/build are in progress.
+- Do not flash earlier artifacts: run #5 has the unshifted raw voltage-corner log field; run #6 has the corrected raw field but inherited the AnyKernel multi-device allowlist; run #7 failed during an interim workflow edit. Run #8 is the first candidate with both the corrected raw decode and psyche-only installer guard.
+- The legacy `cpu-epss-probe` branch contains the earlier probe workflow/patch and research; its old patch also has the unshifted voltage-corner field. Its findings were copied into this main-branch lab; keep that branch as historical reference, not as the current install candidate.
 
 ### 5.5 Decision gate for the final module
 
