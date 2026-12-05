@@ -32,7 +32,7 @@ mkdir -p "$OUT" || exit 1
     done
     echo
     echo "=== EPSS RAW LUT LOG ==="
-    dmesg | grep 'EPSS_RAW' || true
+    dmesg | grep -E 'EPSS_(RAW|DUMP_)' || true
 } > "$OUT/epss_probe.txt"
 
 sha256sum "$OUT/epss_probe.txt" > "$OUT/SHA256SUMS"
