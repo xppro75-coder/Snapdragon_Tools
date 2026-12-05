@@ -77,11 +77,13 @@ jobs:
           sed -i \
             -e 's/^do.devicecheck=.*/do.devicecheck=1/' \
             -e 's/^device.name1=.*/device.name1=psyche/' \
-            -e '/^device.name[2-5]=/d' /tmp/anykernel.sh
+            -e '/^device.name[2-5]=/d' \
+            -e '/^is_slot_device=auto/a slot_select=active' /tmp/anykernel.sh
           zip -d "$PACKAGE" anykernel.sh
           zip -j "$PACKAGE" /tmp/anykernel.sh
           unzip -p "$PACKAGE" anykernel.sh | grep -qx 'do.devicecheck=1'
           unzip -p "$PACKAGE" anykernel.sh | grep -qx 'device.name1=psyche'
+          unzip -p "$PACKAGE" anykernel.sh | grep -qx 'slot_select=active'
           if unzip -p "$PACKAGE" anykernel.sh | grep -q '^device.name[2-5]='; then
             echo "ERROR: unexpected extra device-name allowlist entries"
             exit 1
@@ -107,7 +109,7 @@ jobs:
             echo "package=AnyKernel3 MIUI NoKernelSU"
             echo "artifact_status=flashable boot-only test package; not installed or flashed by this workflow"
             echo "package_policy=dtb removed from AnyKernel3 ZIP to preserve installed vendor_boot_a and GPU DTB table"
-            echo "slot_policy=AnyKernel3 auto-resolves the current active slot; no slot switch requested"
+            echo "slot_policy=slot_select=active; resolve current active suffix only; never target inactive slot"
           } > "$GITHUB_WORKSPACE/epss-probe-artifact/BUILD_INFO.txt"
           cat > "$GITHUB_WORKSPACE/epss-probe-artifact/PACKAGE_POLICY.txt" <<'EOF'
           The flashable ZIP contains Image but deliberately excludes the root dtb file.
@@ -115,8 +117,8 @@ jobs:
           The upstream AnyKernel3 setup_ak() automatically prepares vendor_boot flashing
           when a root dtb file is present. Removing it prevents this diagnostic package
           from replacing the installed vendor_boot_a DTB/GPU table.
-          anykernel.sh sets block=boot and is_slot_device=auto; it resolves the current
-          active slot and does not request an inactive-slot switch.
+          anykernel.sh sets block=boot, is_slot_device=auto and slot_select=active;
+          it resolves the current active slot and cannot redirect to the inactive slot.
           This artifact has not been installed or flashed to any device.
           EOF
           cd "$GITHUB_WORKSPACE/epss-probe-artifact"
