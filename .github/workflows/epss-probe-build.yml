@@ -1,0 +1,161 @@
+name: EPSS read-only probe kernel build and package
+
+on:
+  push:
+    branches:
+      - cpu-epss-probe
+    paths:
+      - "Project_Snapdragon_Tools/CPU_EPSS/**"
+      - ".github/workflows/epss-probe-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: epss-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-psyche:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache cpio curl flex \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi git \
+            libelf-dev libncurses-dev libssl-dev lz4 make \
+            python-is-python3 rsync unzip wget zip device-tree-compiler
+
+      - name: Validate research data and parser
+        run: |
+          python3 Project_Snapdragon_Tools/CPU_EPSS/scripts/verify-stock-tables.py
+          python3 -m py_compile Project_Snapdragon_Tools/CPU_EPSS/scripts/verify-stock-tables.py
+          python3 -m py_compile Project_Snapdragon_Tools/CPU_EPSS/scripts/parse-epss-raw.py
+
+      - name: Fetch pinned Xiaomi SM8250 kernel source
+        run: |
+          mkdir kernel
+          git -C kernel init
+          git -C kernel remote add origin https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git
+          git -C kernel fetch --depth=1 origin 262e587588a28c250c8bb4cc11256840d3c67d8c
+          git -C kernel checkout --detach FETCH_HEAD
+          test "$(git -C kernel rev-parse HEAD)" = "262e587588a28c250c8bb4cc11256840d3c67d8c"
+
+      - name: Apply read-only EPSS instrumentation
+        run: |
+          git -C kernel apply --check "$GITHUB_WORKSPACE/Project_Snapdragon_Tools/CPU_EPSS/patches/0001-epss-read-only-lut-dump.patch"
+          git -C kernel apply "$GITHUB_WORKSPACE/Project_Snapdragon_Tools/CPU_EPSS/patches/0001-epss-read-only-lut-dump.patch"
+          git -C kernel diff --check
+          git -C kernel diff -- drivers/cpufreq/qcom-cpufreq-hw.c
+
+      - name: Install pinned Proton Clang toolchain
+        run: |
+          mkdir -p "$HOME/proton-clang"
+          wget -q https://github.com/kdrag0n/proton-clang/archive/refs/tags/20210522.zip -O "$HOME/proton-clang/20210522.zip"
+          unzip -q "$HOME/proton-clang/20210522.zip" -d "$HOME/proton-clang"
+          echo "$HOME/proton-clang/proton-clang-20210522/bin" >> "$GITHUB_PATH"
+          "$HOME/proton-clang/proton-clang-20210522/bin/clang" --version
+
+      - name: Build AOSP and MIUI kernels with the source project's build script
+        working-directory: kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/proton-clang/proton-clang-20210522/bin:$PATH"
+          bash build.sh psyche
+
+          MIUI_ZIP="$(find . -maxdepth 1 -type f -name 'Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip' -print -quit)"
+          test -n "$MIUI_ZIP"
+
+          grep -qx 'CONFIG_ARM_QCOM_CPUFREQ_HW=y' out/.config
+          grep -a -q 'EPSS_DUMP_BEGIN' out/arch/arm64/boot/Image
+          grep -a -q 'EPSS_RAW' out/arch/arm64/boot/Image
+
+          mkdir -p "$GITHUB_WORKSPACE/epss-probe-artifact"
+          PACKAGE="$GITHUB_WORKSPACE/epss-probe-artifact/EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip"
+          cp "$MIUI_ZIP" "$PACKAGE"
+
+          unzip -t "$PACKAGE"
+          ZIP_LIST="$(unzip -Z1 "$PACKAGE")"
+          printf '%s\n' "$ZIP_LIST" | grep -qx 'kernels/Image'
+          printf '%s\n' "$ZIP_LIST" | grep -qx 'kernels/dtb'
+          zip -d "$PACKAGE" kernels/dtb
+
+          ZIP_LIST="$(unzip -Z1 "$PACKAGE")"
+          if printf '%s\n' "$ZIP_LIST" | grep -Eq '(^|/)dtb$'; then
+            echo "ERROR: DTB payload still present in flashable ZIP"
+            exit 1
+          fi
+          if printf '%s\n' "$ZIP_LIST" | grep -q '^vendor_boot-files/'; then
+            echo "ERROR: vendor_boot-files unexpectedly present"
+            exit 1
+          fi
+
+          AK3_SCRIPT="$(unzip -p "$PACKAGE" anykernel.sh)"
+          printf '%s\n' "$AK3_SCRIPT" > /tmp/anykernel.sh
+          sed -i \
+            -e 's/^do.devicecheck=.*/do.devicecheck=1/' \
+            -e 's/^device.name1=.*/device.name1=psyche/' \
+            -e '/^device.name[2-5]=/d' \
+            -e '/is_slot_device=auto/a slot_select=active' /tmp/anykernel.sh
+          zip -d "$PACKAGE" anykernel.sh
+          zip -j "$PACKAGE" /tmp/anykernel.sh
+
+          AK3_SCRIPT="$(unzip -p "$PACKAGE" anykernel.sh)"
+          printf '%s\n' "$AK3_SCRIPT" | grep -qx 'do.devicecheck=1'
+          printf '%s\n' "$AK3_SCRIPT" | grep -qx 'device.name1=psyche'
+          printf '%s\n' "$AK3_SCRIPT" | grep -qx 'slot_select=active'
+          if printf '%s\n' "$AK3_SCRIPT" | grep -q '^device.name[2-5]='; then
+            echo "ERROR: unexpected extra device-name allowlist entries"
+            exit 1
+          fi
+          printf '%s\n' "$AK3_SCRIPT" | grep -q 'block=boot'
+          printf '%s\n' "$AK3_SCRIPT" | grep -q 'is_slot_device=auto'
+          unzip -t "$PACKAGE"
+
+          cp out/arch/arm64/boot/Image "$GITHUB_WORKSPACE/epss-probe-artifact/Image"
+          cp out/arch/arm64/boot/dtb "$GITHUB_WORKSPACE/epss-probe-artifact/dtb"
+          cp out/.config "$GITHUB_WORKSPACE/epss-probe-artifact/kernel.config"
+
+          AK3_COMMIT="$(git -C anykernel rev-parse HEAD)"
+          {
+            echo "source_commit=262e587588a28c250c8bb4cc11256840d3c67d8c"
+            echo "anykernel3_commit=$AK3_COMMIT"
+            echo "target=psyche"
+            echo "patch=read-only EPSS raw LUT logging"
+            echo "package=AnyKernel3 MIUI NoKernelSU"
+            echo "artifact_status=flashable boot-only test package; not installed or flashed by this workflow"
+            echo "package_policy=kernels/dtb removed from ZIP; no DTB or vendor_boot payload"
+            echo "device_guard=psyche"
+            echo "slot_policy=slot_select=active; resolve current active suffix only; never target inactive slot"
+          } > "$GITHUB_WORKSPACE/epss-probe-artifact/BUILD_INFO.txt"
+
+          cat > "$GITHUB_WORKSPACE/epss-probe-artifact/PACKAGE_POLICY.txt" <<'EOF'
+          The flashable ZIP contains kernels/Image and removes kernels/dtb entirely.
+          AnyKernel3 device check is enabled and restricted to the psyche codename.
+          The AnyKernel3 script sets block=boot, is_slot_device=auto and slot_select=active.
+          It resolves only the current active slot; it cannot redirect to the inactive slot.
+          No DTB, vendor_boot or dtbo payload is included in the flashable ZIP.
+          The separate DTB bundle is retained only as a diagnostic artifact.
+          This artifact has not been installed or flashed to any device.
+          EOF
+
+          cd "$GITHUB_WORKSPACE/epss-probe-artifact"
+          sha256sum \
+            EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip \
+            Image dtb kernel.config BUILD_INFO.txt PACKAGE_POLICY.txt > SHA256SUMS
+
+      - name: Upload MIUI diagnostic kernel package
+        uses: actions/upload-artifact@v4
+        with:
+          name: EPSS-Probe-MIUI-psyche-262e5875
+          path: epss-probe-artifact/
+          if-no-files-found: error
+          retention-days: 14
