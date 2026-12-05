@@ -20,7 +20,7 @@ Do not flash the legacy 3.1 installer as-is.
 
 ## 3. Canonical project modules recovered and verified (2026-12-06)
 
-Both exact ZIPs were recovered from the user's ChatGPT Library and materialized as original bytes in the working environment. No archive contents were modified.
+Both exact ZIPs were recovered, verified, and subsequently uploaded by the user to GitHub. Their GitHub file entries were fetched and their Git Blob SHA-1 values matched the locally verified original bytes. No archive contents were modified.
 
 ### 3.1 Stock tools 1.0.5 BETA — canonical base
 
@@ -43,11 +43,13 @@ Both exact ZIPs were recovered from the user's ChatGPT Library and materialized 
 
 ### 3.3 GitHub transfer status
 
-The two ZIPs are verified and present in the current working environment at:
-- `/mnt/data/snapdragon_import/SDM_870_Stock_Tools_Psyche_1.0.5_BETA_no_144_final.zip`
-- `/mnt/data/snapdragon_import/SDM870_Stock_Tools_Glossy_iOS_v1.2.4.1_BETA_Updater_Fix.zip`
+Both ZIPs are now committed under `ChatGPT_Workspace/` on `main`:
+- `SDM_870_Stock_Tools_Psyche_1.0.5_BETA_no_144_final.zip` — 6,547,949 bytes; Git Blob SHA-1 `c6517f9742d37c618fba939715b82fc1f0ef01ea`.
+- `SDM870_Stock_Tools_Glossy_iOS_v1.2.4.1_BETA_Updater_Fix.zip` — 6,120,047 bytes; Git Blob SHA-1 `6f096cfa8ee135cb9ce6064892549bbf97e4c370`.
 
-They have **not yet been committed to this GitHub repository**. The available GitHub connector exposes blob creation as a text/base64 string input but provides no local-file/path upload handoff. Do not claim the binary ZIPs are in GitHub until their exact bytes are uploaded and fetched back for verification.
+Both Git Blob SHA-1 values were compared with the exact original ZIP bytes and matched. GitHub paths:
+- `ChatGPT_Workspace/SDM_870_Stock_Tools_Psyche_1.0.5_BETA_no_144_final.zip`
+- `ChatGPT_Workspace/SDM870_Stock_Tools_Glossy_iOS_v1.2.4.1_BETA_Updater_Fix.zip`
 
 ## 4. Engineering direction
 
@@ -57,6 +59,18 @@ They have **not yet been committed to this GitHub repository**. The available Gi
 - Keep the shared image pipeline slot-aware and output-only unless explicit write mode is selected.
 - Current device workflow uses slot A; do not introduce routine slot switching or writes to slot B.
 
-## 5. Safety rule
+## 5. CPU / EPSS diagnostic kernel lab
+
+A read-only EPSS diagnostic kernel project has been added under `ChatGPT_Workspace/CPU_EPSS_LAB/`.
+
+- Base source: `liyafe1997/kernel_xiaomi_sm8250_mod`, commit `262e587588a28c250c8bb4cc11256840d3c67d8c`, matching the repository's existing `Kernel_MIUI_psyche_NoKernelSU_20260715_021211_anykernel3_262e5875.zip`.
+- Verified source map: EPSS domain 0 LITTLE (`0x18591000`, CPU0–3), domain 1 BIG (`0x18592000`, CPU4–6), domain 2 PRIME (`0x18593000`, CPU7); frequency LUT `+0x100`, voltage LUT `+0x200`, PERF_STATE `+0x320`, row stride 4 bytes.
+- The driver overlay logs raw frequency/voltage LUT words and decoded fields during probe. It does not write EPSS registers or alter CPUFreq behavior.
+- `tools/parse_epss_dump.py` converts complete kernel logs into per-domain CSV and validates the raw-field decode. Unit tests use synthetic parser-only fixtures.
+- `.github/workflows/build-epss-diagnostic-kernel.yml` builds the MIUI `psyche` diagnostic kernel and uploads the AnyKernel ZIP/build log as an Actions artifact. Build completion and device boot testing remain pending until the workflow runs and the artifact is inspected.
+
+This is a diagnostic stage, not the final stock-frequency restoration module. The real three EPSS tables and subsequent policy-limit analysis are required before any frequency-table modification is designed.
+
+## 6. Safety rule
 
 A ZIP passing CRC/integrity checks is not equivalent to a successful TWRP install or device test. Keep those statuses distinct. Every image change still requires static inspection, repack/re-extract verification, hash recording, and an explicit device-test decision.

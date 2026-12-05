@@ -1,0 +1,60 @@
+name: Build EPSS read-only diagnostic kernel
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ChatGPT_Workspace/CPU_EPSS_LAB/**"
+      - ".github/workflows/build-epss-diagnostic-kernel.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-psyche-miui:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git curl wget bison flex zip bc cpio libssl-dev libelf-dev libncurses-dev dwarves ccache python-is-python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Fetch pinned kernel source
+        run: |
+          git clone --depth=1 https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git kernel
+          git -C kernel fetch --depth=1 origin 262e587588a28c250c8bb4cc11256840d3c67d8c
+          git -C kernel checkout --detach FETCH_HEAD
+          test "$(git -C kernel rev-parse HEAD)" = "262e587588a28c250c8bb4cc11256840d3c67d8c"
+
+      - name: Apply read-only EPSS diagnostic overlay
+        run: |
+          install -D ChatGPT_Workspace/CPU_EPSS_LAB/overlays/drivers/cpufreq/qcom-cpufreq-hw.c kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "EPSS_LUT domain=%u" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "epss_dump_lut" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+
+      - name: Install upstream Proton Clang toolchain
+        run: |
+          mkdir -p "$HOME/proton-clang"
+          wget -q https://github.com/kdrag0n/proton-clang/archive/refs/tags/20210522.zip -O /tmp/proton-clang.zip
+          unzip -q /tmp/proton-clang.zip -d "$HOME/proton-clang"
+          test -x "$HOME/proton-clang/proton-clang-20210522/bin/clang"
+
+      - name: Build upstream MIUI kernel package
+        working-directory: kernel
+        run: |
+          set -o pipefail
+          bash build.sh psyche 2>&1 | tee ../epss-build.log
+
+      - name: Upload diagnostic MIUI kernel and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
+          path: |
+            kernel/Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip
+            epss-build.log
+          if-no-files-found: error
+          retention-days: 14

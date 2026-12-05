@@ -1,0 +1,85 @@
+# SM8250-AC / Xiaomi Mi 12X (psyche) — EPSS CPUFreq lab
+
+## Goal and safety boundary
+
+This is the first diagnostic kernel stage for restoring the real stock CPU frequency tables on the Mi 12X. It is deliberately **read-only**. The kernel patch logs the exact EPSS frequency/voltage LUT words while the existing Qualcomm driver reads them. It does not write EPSS MMIO registers, invent OPPs, alter voltages, or change the driver's selected performance-state index.
+
+The aim is to distinguish three possible fault locations:
+1. Stock frequency rows are absent from the firmware-programmed EPSS LUT.
+2. Rows exist in EPSS but are filtered/marked invalid by the Linux CPUFreq driver's LUT parser.
+3. The CPUFreq table is complete, but a later thermal/DCVSH/vendor policy clamps the visible or effective maximum.
+
+No write-capable CPU module will be built until this is established from real device data.
+
+## Exact source base
+
+This build is pinned to the exact upstream source revision used by the kernel archive already stored in this repository:
+
+- Upstream: https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod
+- Branch at build time: `android15-lineage22-mod`
+- Commit: `262e587588a28c250c8bb4cc11256840d3c67d8c`
+- Source driver blob before diagnostic changes: `e1f1331fb7634487c9a13c86b1cd0546a520bf07`
+- Matching local base archive: `Project_Snapdragon_Tools/MI12X/Kernel_MIUI_psyche_NoKernelSU_20260715_021211_anykernel3_262e5875.zip`
+
+This avoids accidentally building against the unrelated `android14-stable-mod` source line. The upstream README identifies the pinned branch as LineageOS 22.1-based, supports `psyche`, and says its MIUI variant supports MIUI/HyperOS as well as Android 11–15. The diagnostic CI builds the MIUI variant for `psyche`.
+
+## EPSS layout verified in the pinned source
+
+In `arch/arm64/boot/dts/vendor/qcom/kona.dtsi`:
+
+| Domain | CPUs | MMIO base | Frequency LUT | Voltage LUT | PERF_STATE |
+|---|---|---:|---:|---:|---:|
+| 0 — LITTLE | CPU0–CPU3 | `0x18591000` | `+0x100` | `+0x200` | `+0x320` |
+| 1 — BIG | CPU4–CPU6 | `0x18592000` | `+0x100` | `+0x200` | `+0x320` |
+| 2 — PRIME | CPU7 | `0x18593000` | `+0x100` | `+0x200` | `+0x320` |
+
+The device tree assigns CPU0–3 to domain 0, CPU4–6 to domain 1, and CPU7 to domain 2. LUT row size is 4 bytes. The driver decodes `src`, `lval`, and `core_count`; voltage words provide `volt_uv` and `vc`. It calls `dev_pm_opp_add()` from the values it reads and stops on its existing duplicate-frequency termination condition.
+
+## Diagnostic kernel behavior
+
+Overlay: `overlays/drivers/cpufreq/qcom-cpufreq-hw.c`.
+
+The overlay is the full driver file copied from the pinned commit, with a small read-only diagnostic addition:
+- enabled by default for `qcom,cpufreq-hw-epss`;
+- can be disabled with kernel parameter `epss_dump_lut=0`;
+- logs domain, row index, raw frequency and voltage words, decoded fields, calculated kHz/uV, XO rate and alternate CPU hardware rate;
+- includes the first repeated/terminating row because logging occurs before the driver's existing termination check.
+
+No EPSS register write was added. Existing CPUFreq control flow is otherwise unchanged.
+
+## Build in GitHub Actions
+
+Workflow: `.github/workflows/build-epss-diagnostic-kernel.yml`.
+
+It fetches the pinned upstream commit, copies the overlay over `drivers/cpufreq/qcom-cpufreq-hw.c`, downloads the Proton Clang toolchain specified by upstream `build.sh`, then runs `bash build.sh psyche`. The MIUI AnyKernel ZIP and build log are uploaded as a GitHub Actions artifact.
+
+This CI artifact is a diagnostic test kernel only. It has not been declared device-tested or production-safe merely because compilation succeeds. Inspect the artifact and boot compatibility before any installation. The build uses the upstream AnyKernel packaging and keeps the device's existing DTBO; it does not attempt to write CPU tables at install time.
+
+## Collect all three raw tables
+
+After booting the diagnostic kernel, capture the kernel ring buffer:
+
+```sh
+su -c 'dmesg | grep EPSS_LUT' > /sdcard/epss_lut_dmesg.txt
+```
+
+If `dmesg` is restricted, use the available kernel log collector or `logcat -b kernel`. Preserve the complete output for domains 0, 1 and 2, including raw hex words and the last repeated row.
+
+Decode on a computer or Python environment:
+
+```sh
+python3 tools/parse_epss_dump.py epss_lut_dmesg.txt --out-dir epss_decoded
+python3 -m unittest discover -s tests -v
+```
+
+The parser writes one CSV per domain and checks raw bitfields against the driver's decoded values and frequency formula. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
+
+## Next decision gate
+
+Once the real tables are collected:
+1. Compare every raw row against the driver's accepted CPUFreq table and the live policy frequencies.
+2. Determine whether expected stock rows are present in hardware LUT but filtered by the parser, or absent from EPSS entirely.
+3. Trace post-initialization clamps: DCVSH/thermal notifications, vendor limits, scheduler min/max updates and userspace policy writers.
+4. Patch only the proven layer; then verify `scaling_available_frequencies`, `cpuinfo_max_freq`, `scaling_max_freq`, actual transitions and thermal behavior.
+
+Preserve the user's measured Mi 12X PRIME reference of **3,187,200 kHz**. Do not substitute the POCO F4 `munch` ceiling of 2,841,600 kHz; those are different device configurations.
