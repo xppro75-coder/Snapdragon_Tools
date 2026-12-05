@@ -158,3 +158,12 @@ Do not rewrite the EPSS LUT or invent OPPs. First boot-test the corrected read-o
 ### PICO 4 / Snapdragon XR2 cross-check
 
 A public PICO 4 investigation on SM8250 independently confirms the EPSS register windows and SRC/CORE_COUNT/LVAL plus voltage-index/value bitfields. It is useful as a read-only format cross-check, not as a Mi 12X baseline. Its probe groups four adjacent words for display; the pinned Mi 12X Xiaomi driver reads base + i × lut_row_size, and its DTS property is 4, so the Mi 12X parser must follow the 4-byte stride. The PICO 4's 2.8416 GHz PRIME ceiling must not be copied to the Mi 12X, whose saved sysfs baseline reaches 3.1872 GHz. No PICO 4 perf-state write experiment will be reproduced.
+
+
+### DCVSH and WALT scheduler cap (pinned Mi 12X source)
+
+The exact Mi 12X kernel source shows an active DCVSH limit path. qcom-cpufreq-hw.c reads REG_DOMAIN_STATE at offset 0x020, converts its low 8-bit value to a frequency using the domain XO rate, then calls sched_update_cpu_freq_min_max(). kernel/sched/walt.c applies that limit to thermal_cap_cpu and cluster->max_mitigated_freq, then calls walt_cpus_capacity_changed().
+
+Therefore DCVSH is not merely a passive notifier on this kernel: it applies a WALT scheduler-capacity cap, although it does not directly write the EPSS PERF_STATE register. The read-only dcvsh_freq_limit sysfs attribute exposes the resulting limit; the updated collector captures it for CPU0, CPU4 and CPU7.
+
+The saved user logs do not contain these values. They must be captured together with scaling_max_freq, cpuinfo_max_freq and cooling-device states. A future policy-restorer must skip if dcvsh_freq_limit is below cpuinfo_max_freq, even if the cooling-device state is zero. The PICO 4 report's claim that its DCVSH poll only records/notifies is not used as evidence for the Mi 12X path; the pinned Xiaomi source is authoritative here.
