@@ -74,6 +74,18 @@ python3 -m unittest discover -s tests -v
 
 The parser writes one CSV per domain and checks raw bitfields against the driver's decoded values and frequency formula. It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain why a high OPP may be absent from `scaling_available_frequencies` yet present in `scaling_boost_frequencies`. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
 
+## Driver behavior discovered in the pinned source
+
+The pinned `kona.dtsi` assigns `max_cores=4` to all three domains. In `qcom_cpufreq_hw_read_lut()` the driver applies this exact classification:
+
+- `core_count == 4`: normal OPP row.
+- `core_count == 3`: sets the special `skip_data` high/low-temperature index pair.
+- Any other `core_count`: marks the row with `CPUFREQ_BOOST_FREQ`.
+
+The driver advertises both `scaling_available_frequencies` and `scaling_boost_frequencies`. The two lists must be captured together; reading only the normal list or `scaling_max_freq` can hide higher entries that are still present in the hardware LUT.
+
+The pinned source's `cpufreq_hw` node has no `interrupts` property. Therefore this particular build does not wire the driver's optional DCVSH IRQ/polling limit path, and its `dcvsh_freq_limit` sysfs attribute is not expected to appear. The collector still checks for it because the active MIUI device tree may differ from the source tree. The thermal `cpu7-notify` cooling path is separate and depends on the driver's `skip_data` detection.
+
 ## Capture the live CPUFreq policy state
 
 The kernel dump gives the hardware LUT. We must also capture what Linux exports after parsing. The driver exposes separate normal and boost lists, so collect both; `scaling_max_freq` alone is not the OPP table.
