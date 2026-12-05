@@ -66,6 +66,8 @@ def main():
     ap.add_argument("input", type=Path, help="dmesg/logcat text containing EPSS_RAW lines")
     ap.add_argument("--out-dir", type=Path, default=Path("epss_decoded"))
     ap.add_argument("--allow-missing-domains", action="store_true")
+    ap.add_argument("--expected-rows", type=int, default=40,
+                    help="expected raw rows per domain (default: 40 from the pinned Kona DTS/driver)")
     args = ap.parse_args()
     if not args.input.is_file():
         ap.error(f"input file does not exist: {args.input}")
@@ -84,6 +86,9 @@ def main():
         indexes = [r["row"] for r in dr]
         contiguous = indexes == list(range(len(dr)))
         if not contiguous:
+            errors += 1
+        if len(dr) != args.expected_rows:
+            print(f"ERROR: domain {domain} has {len(dr)} rows; expected {args.expected_rows}", file=sys.stderr)
             errors += 1
         expected_cpu = DOMAINS.get(domain, ("UNKNOWN", -1))[1]
         for row in dr:
