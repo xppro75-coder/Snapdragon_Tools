@@ -68,6 +68,22 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/epss-probe-artifact"
           MIUI_ZIP="$(find . -maxdepth 1 -type f -name 'Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip' -print -quit)"
           cp "$MIUI_ZIP" "$GITHUB_WORKSPACE/epss-probe-artifact/EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip"
+          PACKAGE="$GITHUB_WORKSPACE/epss-probe-artifact/EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip"
+          unzip -t "$PACKAGE"
+          unzip -Z1 "$PACKAGE" | grep -qx 'Image'
+          unzip -Z1 "$PACKAGE" | grep -qx 'dtb'
+          zip -d "$PACKAGE" dtb
+          if unzip -Z1 "$PACKAGE" | grep -qx 'dtb'; then
+            echo "ERROR: dtb still present; AnyKernel3 could auto-flash vendor_boot"
+            exit 1
+          fi
+          if unzip -Z1 "$PACKAGE" | grep -q '^vendor_boot-files/'; then
+            echo "ERROR: vendor_boot-files unexpectedly present"
+            exit 1
+          fi
+          unzip -p "$PACKAGE" anykernel.sh | grep -q 'block=boot'
+          unzip -p "$PACKAGE" anykernel.sh | grep -q 'is_slot_device=auto'
+          unzip -t "$PACKAGE"
           cp out/arch/arm64/boot/Image "$GITHUB_WORKSPACE/epss-probe-artifact/Image"
           cp out/arch/arm64/boot/dtb "$GITHUB_WORKSPACE/epss-probe-artifact/dtb"
           cp out/.config "$GITHUB_WORKSPACE/epss-probe-artifact/kernel.config"
@@ -76,10 +92,21 @@ jobs:
             echo "target=psyche"
             echo "patch=read-only EPSS raw LUT logging"
             echo "package=AnyKernel3 MIUI NoKernelSU"
-            echo "artifact_status=flashable test package; not installed or flashed by this workflow"
+            echo "artifact_status=flashable boot-only test package; not installed or flashed by this workflow"
+            echo "package_policy=dtb removed from AnyKernel3 ZIP to preserve installed vendor_boot_a and GPU DTB table"
+            echo "slot_policy=AnyKernel3 auto-resolves the current active slot; no slot switch requested"
           } > "$GITHUB_WORKSPACE/epss-probe-artifact/BUILD_INFO.txt"
+          cat > "$GITHUB_WORKSPACE/epss-probe-artifact/PACKAGE_POLICY.txt" <<'EOF'
+          The flashable ZIP contains Image but deliberately excludes the root dtb file.
+          The upstream AnyKernel3 setup_ak() automatically prepares vendor_boot flashing
+          when a root dtb file is present. Removing it prevents this diagnostic package
+          from replacing the installed vendor_boot_a DTB/GPU table.
+          anykernel.sh sets block=boot and is_slot_device=auto; it resolves the current
+          active slot and does not request an inactive-slot switch.
+          This artifact has not been installed or flashed to any device.
+          EOF
           cd "$GITHUB_WORKSPACE/epss-probe-artifact"
-          sha256sum EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip Image dtb kernel.config BUILD_INFO.txt > SHA256SUMS
+          sha256sum EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip Image dtb kernel.config BUILD_INFO.txt PACKAGE_POLICY.txt > SHA256SUMS
 
       - name: Upload MIUI diagnostic kernel package
         uses: actions/upload-artifact@v4
