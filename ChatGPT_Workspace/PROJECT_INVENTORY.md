@@ -61,15 +61,51 @@ Both Git Blob SHA-1 values were compared with the exact original ZIP bytes and m
 
 ## 5. CPU / EPSS diagnostic kernel lab
 
-A read-only EPSS diagnostic kernel project has been added under `ChatGPT_Workspace/CPU_EPSS_LAB/`.
+A read-only EPSS diagnostic kernel project is under `ChatGPT_Workspace/CPU_EPSS_LAB/`.
 
-- Base source: `liyafe1997/kernel_xiaomi_sm8250_mod`, commit `262e587588a28c250c8bb4cc11256840d3c67d8c`, matching the repository's existing `Kernel_MIUI_psyche_NoKernelSU_20260715_021211_anykernel3_262e5875.zip`.
-- Verified source map: EPSS domain 0 LITTLE (`0x18591000`, CPU0–3), domain 1 BIG (`0x18592000`, CPU4–6), domain 2 PRIME (`0x18593000`, CPU7); frequency LUT `+0x100`, voltage LUT `+0x200`, PERF_STATE `+0x320`, row stride 4 bytes.
-- The driver overlay logs raw frequency/voltage LUT words and decoded fields during probe. It does not write EPSS registers or alter CPUFreq behavior.
-- `tools/parse_epss_dump.py` converts complete kernel logs into per-domain CSV and validates the raw-field decode. Unit tests use synthetic parser-only fixtures.
-- `.github/workflows/build-epss-diagnostic-kernel.yml` builds the MIUI `psyche` diagnostic kernel and uploads the AnyKernel ZIP/build log as an Actions artifact. Build completion and device boot testing remain pending until the workflow runs and the artifact is inspected.
+### 5.1 Exact source and device-tree cross-check
 
-This is a diagnostic stage, not the final stock-frequency restoration module. The real three EPSS tables and subsequent policy-limit analysis are required before any frequency-table modification is designed.
+- Build source: `liyafe1997/kernel_xiaomi_sm8250_mod`, pinned commit `262e587588a28c250c8bb4cc11256840d3c67d8c`.
+- This is the source revision named by the existing MIUI kernel ZIP in `Project_Snapdragon_Tools/MI12X/Kernel_MIUI_psyche_NoKernelSU_20260715_021211_anykernel3_262e5875.zip` (22,132,904 bytes).
+- Cross-checked against Xiaomi's original `MiCode/Xiaomi_Kernel_OpenSource` and `MiCode/kernel_devicetree` branches `psyche-r-oss`: same EPSS driver architecture and three-domain mapping.
+- Domain map: 0 LITTLE CPU0–3 at `0x18591000`; 1 BIG CPU4–6 at `0x18592000`; 2 PRIME CPU7 at `0x18593000`. Frequency LUT `+0x100`, voltage LUT `+0x200`, PERF_STATE `+0x320`, row stride 4 bytes.
+- DTS sets `max_cores=4` for all domains. The qcom driver reads the hardware LUT and registers OPPs; no static frequency arrays are supplied in this DTS.
+
+### 5.2 Saved Linux CPUFreq baseline
+
+Reference CSV: `ChatGPT_Workspace/CPU_EPSS_LAB/reference/observed_cpufreq_opp_baseline.csv`.
+
+The saved device logs already show all expected stock OPPs registered by Linux: 56 rows total — 17 LITTLE, 18 BIG, 21 PRIME.
+
+- LITTLE / policy0: max `1,804,800 kHz`.
+- BIG / policy4: max `2,419,200 kHz`.
+- PRIME / policy7: max `3,187,200 kHz`.
+
+The lower `scaling_max_freq` values are policy caps, not missing OPPs. One snapshot showed BIG 1,862,400 and PRIME 1,977,600; another showed BIG 1,670,400 and PRIME 1,632,000.
+
+### 5.3 Thermal / userspace limit finding
+
+In the second snapshot, `thermal-cpufreq-4` was at state 8/17 and `thermal-cpufreq-7` at 13/20. The pinned `drivers/thermal/cpu_cooling.c` maps ascending frequency tables with `index = max_level - state`:
+- BIG: `17 - 8 = 9` → table row 9 = `1,670,400 kHz`.
+- PRIME: `20 - 13 = 7` → table row 7 = `1,632,000 kHz`.
+
+This exactly matches the observed policy maxima. The cooling device is the immediate mechanism, but the request source is not yet known: `cur_state` is writable, `cur_state_store()` sets `sysfs_cur_state_req`, and `thermal_cdev_update()` combines that userspace request with thermal-zone targets. A thermal daemon or tuning app can therefore request cooling directly. The original Xiaomi DTS has a 95°C pop-mem-step trip, while a separate sysfs snapshot showed 47.5°C; runtime trip values must be captured together with cdev states before assigning the request to a specific zone.
+
+FKM's Battery/Power Saving profile explicitly lowers CPU frequencies. Disable that profile during the baseline capture; do not confuse its profile cap with the hardware OPP table.
+
+### 5.4 Full raw EPSS diagnostic kernel
+
+- Overlay: `overlays/drivers/cpufreq/qcom-cpufreq-hw.c`.
+- It performs a separate read-only pre-pass over every `lut_max_entries` row before the normal parser can stop at a duplicate frequency. It logs `EPSS_RAW` for every row in each domain, including rows after the driver's terminator. No EPSS register writes, synthetic OPPs, or voltage changes.
+- Parser: `tools/parse_epss_dump.py`; unit tests: `tests/test_epss_parser.py`.
+- Device collector: `tools/collect_cpufreq_state.sh`; records normal/boost OPP lists, policy caps, cooling-device states, thermal-zone trip points and cdev links, Android thermal service, power mode and kernel logs.
+- Workflow: `.github/workflows/build-epss-diagnostic-kernel.yml`; MIUI-only build against the pinned source and Proton Clang 20210522.
+- Installer hardening: device check enabled for `psyche`; `block=boot`, `is_slot_device=auto`; no DTBO or vendor_boot flashing. On the user's current slot A setup, it targets active `boot_a` without switching slots.
+- Current correct full-raw build: GitHub Actions run **#6**, ID `47577615691`, currently in progress at toolchain installation. Run #5 used the earlier unshifted raw voltage-code field and must not be used for final EPSS decoding. Run #6 contains the corrected `raw_vc` extraction and a workflow assertion.
+
+### 5.5 Decision gate for the final module
+
+Do not rewrite the EPSS OPP table: the saved sysfs lists already contain the full stock maxima. First collect all raw EPSS rows and one synchronized runtime snapshot with FKM power-saving disabled. The eventual module, if needed, should only restore a nonthermal userspace policy cap after all relevant cooling requests are clear; it must never force frequencies above an active thermal cooling state or disable thermal protection.
 
 ## 6. Safety rule
 
