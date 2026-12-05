@@ -57,9 +57,9 @@ The GitHub Actions workflow in `.github/workflows/epss-probe-build.yml`:
 1. checks out the exact upstream kernel commit above;
 2. applies `patches/0001-epss-read-only-lut-dump.patch`;
 3. builds the `psyche_defconfig` Image and DTBs using the kernel project's Proton Clang toolchain;
-4. uploads build outputs and hashes as a workflow artifact.
+4. uses the upstream `build.sh psyche` path to create the MIUI NoKernelSU AnyKernel3 ZIP, then uploads it with the raw Image, DTB bundle, config and hashes.
 
-A successful compile is **not** a device boot test. The artifact is diagnostic-only and is not a flashable installer. Do not write it to boot/vendor_boot until it has been reviewed and explicitly approved.
+A successful build is **not** a device boot test. The workflow produces a flashable diagnostic AnyKernel3 ZIP, but does not install or flash it. Do not flash it to the phone until the CI artifact, SHA-256, and package contents have been reviewed and the device test is explicitly approved.
 
 ## Next analysis gate
 
