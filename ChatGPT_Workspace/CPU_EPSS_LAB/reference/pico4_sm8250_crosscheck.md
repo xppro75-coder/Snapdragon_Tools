@@ -28,7 +28,7 @@ base_freq + i * lut_row_size and base_volt + i * lut_row_size.
 
 The Mi 12X device-tree property is qcom,lut-row-size = <4>, so this source interprets it as a 4-byte stride: one 32-bit frequency word and one 32-bit voltage word per loop index. The Mi 12X raw pre-pass therefore logs each 32-bit LUT entry individually, for up to 40 entries per domain.
 
-The PICO 4 probe source instead defines a 16-byte ROW_WORD_LEN and prints four adjacent words together. That is a different probe grouping/driver interpretation; it must not be assumed to describe the Mi 12X kernel's row semantics. Our Mi 12X implementation follows the exact pinned Xiaomi source and its DTS property.
+The PICO 4 probe source instead defines a 16-byte ROW_WORD_LEN, prints four adjacent words together, and decodes only word0 for its summary row. That grouping does not establish that the Xiaomi driver uses a 16-byte stride, and its reported count of base rows versus interpolated midpoints must not be transferred to Mi 12X. The pinned Mi 12X source reads each successive 32-bit word at the 4-byte stride. Our Mi 12X implementation follows that exact source and its DTS property.
 
 ## What must not be copied
 
