@@ -118,6 +118,14 @@ su -c 'sh /sdcard/collect_cpufreq_state.sh /sdcard/epss_cpu_state.txt'
 
 The script records every policy's `scaling_available_frequencies`, `scaling_boost_frequencies`, `cpuinfo_max_freq`, current min/max, every thermal cooling device's `cur_state`/`max_state`, thermal-zone trip temperatures/types, cooling-device link trip/upper/lower limits, thermal-zone-to-cooling-device links, optional `dcvsh_freq_limit`, thermal zone readings, device fingerprint and EPSS kernel log. It does not write to CPUFreq, thermal, EPSS or boot partitions.
 
+## DCVSH / WALT scheduler limit path in the pinned Mi 12X source
+
+A further active limit path exists in the exact kernel source. In `drivers/cpufreq/qcom-cpufreq-hw.c`, `limits_mitigation_notify()` reads the low 8 bits of `REG_DOMAIN_STATE` (offset `0x020`), converts that value to kHz using the domain XO rate, and calls `sched_update_cpu_freq_min_max()`. The `dcvsh_freq_limit` sysfs attribute reports the resulting limit.
+
+This is not a write to EPSS PERF_STATE, but it is not merely a passive log/notifier either. In `kernel/sched/walt.c`, `sched_update_cpu_freq_min_max()` updates per-CPU `thermal_cap_cpu`, the cluster's `max_mitigated_freq`, and calls `walt_cpus_capacity_changed()`. DCVSH therefore applies an active WALT scheduler-capacity limit. The collector reads `dcvsh_freq_limit` for CPU0, CPU4 and CPU7 so it can be compared with policy maxima and cooling-device states.
+
+The saved logs did not include those sysfs values, so this path remains to be measured on the Mi 12X. A safe restorer must skip changes whenever the DCVSH limit is below the policy's `cpuinfo_max_freq`, just as it skips while cooling-device states are nonzero.
+
 ## What the saved device logs already establish
 
 The full observed sysfs baseline is preserved as [`reference/observed_cpufreq_opp_baseline.csv`](reference/observed_cpufreq_opp_baseline.csv): 56 rows total — 17 LITTLE, 18 BIG and 21 PRIME. Maxima are 1,804,800 / 2,419,200 / 3,187,200 kHz. This CSV is the Linux CPUFreq OPP list from the saved device log, not the raw EPSS register dump; it is the comparison target for the diagnostic kernel's full raw dump.
@@ -129,7 +137,7 @@ The saved policy snapshots show the full stock OPP lists already registered:
 
 The same device snapshot recorded thermal-cpufreq-4 at cooling state 8/17 and thermal-cpufreq-7 at 13/20, with policy4 capped at 1,670,400 kHz and policy7 at 1,632,000 kHz. This is an exact match for the pinned kernel's `drivers/thermal/cpu_cooling.c`: for ascending frequency tables it selects `idx = max_level - state`. BIG has 18 entries, so `17 - 8 = 9`, and policy4 row 9 is 1,670,400 kHz. PRIME has 21 entries, so `20 - 13 = 7`, and policy7 row 7 is 1,632,000 kHz. The thermal-zone link dump maps thermal_zone28's two cooling links to those CPUFreq cooling devices. In a separate snapshot, thermal_zone28 was identified as pop-mem-step at 47.5°C; the original Xiaomi DTS sets that zone's trip to 95°C. The captures were not simultaneous, and the active MIUI DTB may differ. Also, cooling-device `cur_state` is read/write: `cur_state_store()` sets `sysfs_cur_state_req`, and `thermal_cdev_update()` combines that userspace request with thermal-zone targets. Thus the nonzero state may come from a thermal-zone trip or a userspace request by a thermal daemon/tuning app. A synchronized capture of runtime trip points, cdev links and cdev states is required to identify the requester.
 
-Do not build an OPP-rewriting module: the stock OPP tables are already present. A future policy-restorer must not force scaling_max_freq to cpuinfo_max_freq while any relevant cooling-device state is nonzero, and must not clear cooling_device/cur_state. First disable FKM Battery/Power Saving for the baseline capture. If the synchronized snapshot later shows all cooling requests clear but scaling_max_freq still below cpuinfo_max_freq, then identify the remaining PowerHAL/userspace writer and build a guarded restorer for that specific nonthermal cap.
+Do not build an OPP-rewriting module: the stock OPP tables are already present. A future policy-restorer must not force scaling_max_freq to cpuinfo_max_freq while any relevant cooling-device state is nonzero, and must not clear cooling_device/cur_state. First disable FKM Battery/Power Saving for the baseline capture. If the synchronized snapshot later shows all cooling-device requests clear, dcvsh_freq_limit equal to cpuinfo_max_freq, but scaling_max_freq still below cpuinfo_max_freq, then identify the remaining PowerHAL/userspace writer and build a guarded restorer for that specific nonthermal cap.
 
 ## Next decision gate
 
