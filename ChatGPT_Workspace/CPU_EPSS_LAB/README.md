@@ -138,6 +138,14 @@ Once the real tables are collected:
 Preserve the user's measured Mi 12X PRIME reference of **3,187,200 kHz**. Do not substitute the POCO F4 `munch` ceiling of 2,841,600 kHz; those are different device configurations.
 
 
+## Cross-device check: POCO F4 / munch
+
+The official Xiaomi device-tree branches `psyche-r-oss` and `munch-s-oss` have the same Kona CPUFreq hardware block: three EPSS domains at `0x18591000/0x18592000/0x18593000`, 4-byte LUT rows, the same `qcom,freq-domain` IDs and `max_cores=4` assignments. The full DTS files differ, but the CPUFreq block and CPU-to-domain mapping are identical.
+
+A public Munch/PitchKernel release reports a PRIME ceiling of 2,841,600 kHz and explicitly attributes it to `qcom_cpufreq_hw_read_lut` as a hardware-enforced ceiling, not a software-adjustable OPP cap ([release notes](https://github.com/Ritz-byte/kernel_xiaomi_munch/releases), [project changelog](https://github.com/Ritz-byte/kernel_xiaomi_munch/blob/main/CHANGELOG.md)). Its tuning script sets schedutil `hispeed_freq` values; it does not rewrite the EPSS LUT or add OPPs.
+
+This supports a device-/firmware-specific EPSS LUT difference between Munch and Mi 12X despite the same base DTS mapping. Do not copy Munch's 2.8416 GHz ceiling as the Mi 12X target; the Mi 12X's saved CPUFreq table already reaches 3.1872 GHz on PRIME.
+
 ## Comparative external reference (not a device baseline)
 
 The community repository [PixelOSPluss/research-sm8250](https://github.com/PixelOSPluss/research-sm8250) independently documents the same EPSS-driven SM8250 CPUFreq architecture and lists example OPPs for Snapdragon 865/865+. Its Prime ceiling differs from this Mi 12X's observed 3,187,200 kHz, so those lists are comparison material only and must not be copied into the Mi 12X module. The original Linux SM8250 CPUFreq support series also documents the EPSS register offsets and 4-byte LUT row layout: [LKML patch series](https://lore.kernel.org/lkml/20200908075716.30357-1-manivannan.sadhasivam%40linaro.org/).
