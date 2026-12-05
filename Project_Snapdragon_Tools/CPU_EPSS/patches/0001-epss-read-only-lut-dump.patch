@@ -8,8 +8,8 @@ words plus the values decoded by the existing driver. Do not modify the
 LUT, OPP registration, frequency table, or performance-state index.
 
 ---
- drivers/cpufreq/qcom-cpufreq-hw.c | 20 ++++++++++++++------
- 1 file changed, 14 insertions(+), 6 deletions(-)
+ drivers/cpufreq/qcom-cpufreq-hw.c | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
 index 0000000..0000000 100644
@@ -47,27 +47,27 @@ index 0000000..0000000 100644
 +		data = volt_raw;
  		volt = (data & GENMASK(11, 0)) * 1000;
  		vc = data & GENMASK(21, 16);
-@@ -525,8 +528,12 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+@@ -525,8 +528,10 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
  		cur_freq = c->table[i].frequency;
  
--		dev_dbg(dev, "index=%d freq=%d, core_count %d\\n",
+-		dev_dbg(dev, "index=%d freq=%d, core_count %d\n",
 -			i, c->table[i].frequency, core_count);
 +		dev_info(dev, "EPSS_RAW domain=%d row=%u freq_raw=0x%08x "
 +			 "volt_raw=0x%08x src=%u lval=%u core_count=%u "
-+			 "freq_khz=%u volt_uv=%u vc=%u\\n",
++			 "freq_khz=%u volt_uv=%u vc=%u\n",
 +			 domain_index, i, freq_raw, volt_raw, src, lval,
 +			 core_count, c->table[i].frequency, volt, vc);
  
  		if (core_count != c->max_cores) {
  			if (core_count == (c->max_cores - 1)) {
-@@ -613,7 +620,7 @@ static int qcom_cpu_resources_init(struct platform_device *pdev,
+@@ -613,7 +618,7 @@ static int qcom_cpu_resources_init(struct platform_device *pdev,
  	c->xo_rate = xo_rate;
  	c->cpu_hw_rate = cpu_hw_rate;
  
 -	ret = qcom_cpufreq_hw_read_lut(pdev, c);
 +	ret = qcom_cpufreq_hw_read_lut(pdev, c, index);
  	if (ret) {
- 		dev_err(dev, "Domain-%d failed to read LUT\\n", index);
+ 		dev_err(dev, "Domain-%d failed to read LUT\n", index);
  		return ret;
  }
 -- 
