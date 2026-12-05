@@ -25,6 +25,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y             bc bison build-essential cpio curl flex gcc-aarch64-linux-gnu             gcc-arm-linux-gnueabi git libelf-dev libncurses-dev libssl-dev             lz4 make python-is-python3 rsync unzip wget zip device-tree-compiler
 
+      - name: Validate research data and parser
+        run: |
+          python3 Project_Snapdragon_Tools/CPU_EPSS/scripts/verify-stock-tables.py
+          python3 -m py_compile Project_Snapdragon_Tools/CPU_EPSS/scripts/verify-stock-tables.py
+          python3 -m py_compile Project_Snapdragon_Tools/CPU_EPSS/scripts/parse-epss-raw.py
+
       - name: Fetch pinned Xiaomi SM8250 kernel source
         run: |
           mkdir kernel
