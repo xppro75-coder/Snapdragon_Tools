@@ -7,7 +7,10 @@ import re
 from pathlib import Path
 
 CPU_TO_DOMAIN = {0: "0", 4: "1", 7: "2"}
-BEGIN = re.compile(r"EPSS_DUMP_BEGIN cpu=(\d+) entries=(\d+) stride=(\d+)")
+BEGIN = re.compile(
+    r"EPSS_DUMP_BEGIN cpu=(\d+) entries=(\d+) stride=(\d+) "
+    r"xo_rate=(\d+) cpu_hw_rate=(\d+)"
+)
 ROW = re.compile(
     r"EPSS_RAW cpu=(\d+) row=(\d+) "
     r"freq_raw=0x([0-9a-fA-F]{8}) volt_raw=0x([0-9a-fA-F]{8}) "
@@ -29,11 +32,17 @@ def main():
     for line_no, line in enumerate(args.log.read_text(errors="replace").splitlines(), 1):
         begin = BEGIN.search(line)
         if begin:
-            cpu, entries, stride = map(int, begin.groups())
+            cpu, entries, stride, xo_rate, cpu_hw_rate = map(int, begin.groups())
             if cpu not in CPU_TO_DOMAIN:
                 raise SystemExit(f"FAIL: unexpected EPSS representative CPU {cpu}")
             domain = CPU_TO_DOMAIN[cpu]
-            metadata[domain] = {"cpu": cpu, "entries": entries, "stride_bytes": stride}
+            metadata[domain] = {
+                "cpu": cpu,
+                "entries": entries,
+                "stride_bytes": stride,
+                "xo_rate_hz": xo_rate,
+                "cpu_hw_rate_hz": cpu_hw_rate,
+            }
             continue
 
         match = ROW.search(line)
@@ -75,8 +84,23 @@ def main():
             raise SystemExit(
                 f"FAIL domain {domain}: expected row indexes 0..{meta['entries'] - 1}, got {indexes}"
             )
+        if meta["stride_bytes"] != 4:
+            raise SystemExit(f"FAIL domain {domain}: unexpected LUT stride {meta['stride_bytes']} bytes")
         if any(x["cpu"] != meta["cpu"] for x in items):
             raise SystemExit(f"FAIL domain {domain}: CPU label differs between header and rows")
+
+        decode_mismatches = []
+        for item in items:
+            independent_khz = (
+                meta["xo_rate_hz"] * item["lval"] // 1000
+                if item["src"] else meta["cpu_hw_rate_hz"] // 1000
+            )
+            if independent_khz != item["freq_khz"]:
+                decode_mismatches.append({
+                    "row": item["row"],
+                    "driver_khz": item["freq_khz"],
+                    "independent_khz": independent_khz,
+                })
 
         expected_freqs = baseline["domains"][domain]["frequencies"]
         observed = {x["freq_khz"] for x in items}
@@ -89,7 +113,8 @@ def main():
             "raw_voltage_words": [x["volt_raw"] for x in items],
             "expected_sysfs_frequencies": len(expected_freqs),
             "expected_frequencies_missing_from_raw": missing,
-            "expected_table_match": not missing,
+            "decode_mismatches": decode_mismatches,
+            "expected_table_match": not missing and not decode_mismatches,
         }
 
     csv_path = out / "epss_raw_rows.csv"
@@ -107,9 +132,9 @@ def main():
     }
     json_path = out / "epss_raw_summary.json"
     json_path.write_text(json.dumps(summary, indent=2) + "\n")
-    matched = sum(len(x["expected_frequencies_missing_from_raw"]) == 0 for x in summary_domains.values())
+    matched = sum(x["expected_table_match"] for x in summary_domains.values())
     print(f"PASS: parsed {len(rows)} raw EPSS rows across domains 0, 1 and 2")
-    print(f"Stock frequency cross-check: {matched}/3 domains match the saved sysfs baseline")
+    print(f"Independent raw-word decode and stock-table cross-check: {matched}/3 domains match")
     print(f"CSV: {csv_path}")
     print(f"JSON: {json_path}")
 
