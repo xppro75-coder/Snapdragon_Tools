@@ -69,3 +69,46 @@ Forbidden in this project until independently proven safe:
 - writing guessed values to EPSS `+0x100`, `+0x200`, or other MMIO offsets;
 - reordering/compacting the frequency table;
 - flashing a diagnostic build without a separate device-test approval.
+
+## 6. Existing 1.0.6 Alpha evidence and complete raw-dump patch
+
+The Library copy of `SDM_870_Stock_Tools_Psyche_CPU_EPSS_1.0.6_ALPHA.zip` contains a read-only report that independently confirms:
+- LITTLE: 17 available frequencies;
+- GOLD: 18 available frequencies;
+- PRIME: 21 available frequencies;
+- all three published sysfs tables match the saved 56-step baseline.
+
+That report explicitly says `raw_epss_kernel_rows=NOT_EXPOSED` and `epss_raw_row_mapping=NOT_VERIFIED`. It is therefore a table-baseline confirmation, not a raw LUT capture.
+
+The Library also contains `epss_lut_full_raw_dump.patch`. Its important design is a separate read-only pass over every `lut_max_entries` entry before the normal parser, so the duplicate-frequency terminator cannot hide tail rows. The current branch adapts that approach to the pinned kernel commit and adds explicit EPSS domain plus representative CPU labels.
+
+The driver uses a 4-byte stride from `qcom,lut-row-size = <4>`; each loop index is one 32-bit frequency word paired with one 32-bit voltage word. The probe logs every index separately, rather than grouping or skipping entries.
+
+## 7. Firmware and cross-device investigation
+
+### Mi 12X firmware dump currently available
+
+The recovered firmware archives contain:
+- `xbl_a.img` (8 MiB), `xbl_config_a.img` (about 8 MiB), `devcfg_a.img` (256 KiB);
+- AOP, HYP, TZ, ABL, imagefv, QUPFW, multi-image and limits partitions.
+
+The extraction report explicitly marks standalone `cpucp` and `uefi` images as not found. The Mi 12X partition map also has no separate `cpucp` by-name partition; it does list `vm-linux_a/b`, but their contents have not been recovered here.
+
+A static string scan found:
+- `CPUCPFW` inside `xbl_a.img` at file offset `0x667b8`;
+- no literal `tgt_cpucp_config`, `cpucp`, `epss`, or the three EPSS base addresses in the extracted `devcfg_a` / `xbl_config_a` strings;
+- AOP strings such as `SHRMFREQ` and `Frequency FSM`.
+
+These are leads, not proof. The `CPUCPFW` string is an XBL image/resource label, not evidence that a standalone CPUCP binary was extracted. A plain string scan cannot rule out compressed, packed, or table-driven firmware configuration. We cannot yet attribute Mi 12X EPSS LUT programming to XBL, devcfg, AOP, or another firmware stage.
+
+### Cross-device reference
+
+The public PICO 4 / SM8250-family investigation provides a useful read-only EPSS probe example and discusses firmware initialization. Its raw tables, voltage corners, fused limits and maximum frequencies are for a different product and must not be copied to `psyche`. Treat its XBL/CPUCP conclusions as a research lead only until the Mi 12X raw dump and firmware payloads corroborate them.
+
+## 8. Next evidence required
+
+1. Build and review the complete 40-entry-per-domain diagnostic dump.
+2. Boot-test only after reviewing the package and receiving explicit approval; collect all `EPSS_RAW` rows and the 56 sysfs lists.
+3. Decode each row, including tail/duplicate rows, core-count bits, voltage and voltage-corner fields.
+4. Recover `vm-linux_a/b` or other missing firmware payloads only if needed; inspect XBL embedded payloads and the multi-image containers.
+5. Decide whether a future module can safely restore/filter Linux-visible tables, or whether changing actual hardware frequencies would require a firmware-controlled mechanism. No direct EPSS writes until the exact mechanism and register semantics are proven.
