@@ -80,7 +80,7 @@ The Library copy of `SDM_870_Stock_Tools_Psyche_CPU_EPSS_1.0.6_ALPHA.zip` contai
 
 That report explicitly says `raw_epss_kernel_rows=NOT_EXPOSED` and `epss_raw_row_mapping=NOT_VERIFIED`. It is therefore a table-baseline confirmation, not a raw LUT capture.
 
-The Library also contains `epss_lut_full_raw_dump.patch`. Its important design is a separate read-only pass over every `lut_max_entries` entry before the normal parser, so the duplicate-frequency terminator cannot hide tail rows. The current branch adapts that approach to the pinned kernel commit and adds explicit EPSS domain plus representative CPU labels.
+The Library also contains `epss_lut_full_raw_dump.patch`. Its important design is a separate read-only pass over every `lut_max_entries` entry before the normal parser, so the duplicate-frequency terminator cannot hide tail rows. The current branch adapts that approach to the pinned kernel commit and labels each dump by its representative CPU (CPU0/LITTLE, CPU4/GOLD, CPU7/PRIME), which maps unambiguously to the three domains.
 
 The driver uses a 4-byte stride from `qcom,lut-row-size = <4>`; each loop index is one 32-bit frequency word paired with one 32-bit voltage word. The probe logs every index separately, rather than grouping or skipping entries.
 
