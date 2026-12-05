@@ -1,4 +1,4 @@
-name: EPSS read-only probe kernel build
+name: EPSS read-only probe kernel build and package
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y             bc bison build-essential cpio curl flex gcc-aarch64-linux-gnu             gcc-arm-linux-gnueabi git libelf-dev libncurses-dev libssl-dev             lz4 make python-is-python3 rsync unzip wget zip device-tree-compiler
+          sudo apt-get install -y             bc bison build-essential ccache cpio curl flex gcc-aarch64-linux-gnu             gcc-arm-linux-gnueabi git libelf-dev libncurses-dev libssl-dev             lz4 make python-is-python3 rsync unzip wget zip device-tree-compiler
 
       - name: Validate research data and parser
         run: |
@@ -59,21 +59,15 @@ jobs:
           echo "$HOME/proton-clang/proton-clang-20210522/bin" >> "$GITHUB_PATH"
           "$HOME/proton-clang/proton-clang-20210522/bin/clang" --version
 
-      - name: Configure psyche MIUI kernel
+      - name: Build AOSP and MIUI kernels with the source project's build script
         working-directory: kernel
         run: |
           export PATH="$HOME/proton-clang/proton-clang-20210522/bin:$PATH"
-          make ARCH=arm64 SUBARCH=arm64 O=out             CC=clang CROSS_COMPILE=aarch64-linux-gnu-             CROSS_COMPILE_ARM32=arm-linux-gnueabi-             CROSS_COMPILE_COMPAT=arm-linux-gnueabi-             CLANG_TRIPLE=aarch64-linux-gnu- psyche_defconfig
-
-      - name: Build Image and device trees
-        working-directory: kernel
-        run: |
-          export PATH="$HOME/proton-clang/proton-clang-20210522/bin:$PATH"
-          make ARCH=arm64 SUBARCH=arm64 O=out             CC=clang CROSS_COMPILE=aarch64-linux-gnu-             CROSS_COMPILE_ARM32=arm-linux-gnueabi-             CROSS_COMPILE_COMPAT=arm-linux-gnueabi-             CLANG_TRIPLE=aarch64-linux-gnu- -j2 Image dtbs
-          test -s out/arch/arm64/boot/Image
-          find out/arch/arm64/boot/dts -name '*.dtb' -exec cat {} + > out/arch/arm64/boot/dtb
-          test -s out/arch/arm64/boot/dtb
+          bash build.sh psyche
+          test -n "$(find . -maxdepth 1 -type f -name 'Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip' -print -quit)"
           mkdir -p "$GITHUB_WORKSPACE/epss-probe-artifact"
+          MIUI_ZIP="$(find . -maxdepth 1 -type f -name 'Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_262e5875.zip' -print -quit)"
+          cp "$MIUI_ZIP" "$GITHUB_WORKSPACE/epss-probe-artifact/EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip"
           cp out/arch/arm64/boot/Image "$GITHUB_WORKSPACE/epss-probe-artifact/Image"
           cp out/arch/arm64/boot/dtb "$GITHUB_WORKSPACE/epss-probe-artifact/dtb"
           cp out/.config "$GITHUB_WORKSPACE/epss-probe-artifact/kernel.config"
@@ -81,15 +75,16 @@ jobs:
             echo "source_commit=262e587588a28c250c8bb4cc11256840d3c67d8c"
             echo "target=psyche"
             echo "patch=read-only EPSS raw LUT logging"
-            echo "artifact_status=compile-only; not a flashable installer"
+            echo "package=AnyKernel3 MIUI NoKernelSU"
+            echo "artifact_status=flashable test package; not installed or flashed by this workflow"
           } > "$GITHUB_WORKSPACE/epss-probe-artifact/BUILD_INFO.txt"
           cd "$GITHUB_WORKSPACE/epss-probe-artifact"
-          sha256sum Image dtb kernel.config BUILD_INFO.txt > SHA256SUMS
+          sha256sum EPSS_Probe_MIUI_psyche_NoKernelSU_anykernel3_262e5875.zip Image dtb kernel.config BUILD_INFO.txt > SHA256SUMS
 
-      - name: Upload diagnostic build artifact
+      - name: Upload MIUI diagnostic kernel package
         uses: actions/upload-artifact@v4
         with:
-          name: EPSS-Probe-psyche-262e5875
+          name: EPSS-Probe-MIUI-psyche-262e5875
           path: epss-probe-artifact/
           if-no-files-found: error
           retention-days: 14
