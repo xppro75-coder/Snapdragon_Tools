@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Read-only Mi 12X CPUFreq/EPSS state collector.
+# Read-only Mi 12X CPUFreq/EPSS and thermal state collector.
 OUT="/sdcard/epss_cpu_state.txt"
 [ -n "$1" ] && OUT="$1"
 exec >"$OUT" 2>&1
@@ -30,6 +30,26 @@ for p in /sys/devices/system/cpu/cpufreq/policy*; do
 done
 
 echo
+echo "=== THERMAL COOLING DEVICE STATES ==="
+for c in /sys/class/thermal/cooling_device*; do
+    [ -d "$c" ] || continue
+    echo "### $c"
+    for a in type cur_state max_state min_state; do
+        [ -r "$c/$a" ] && echo "$a=$(cat "$c/$a")"
+    done
+done
+
+echo
+echo "=== THERMAL ZONE TO COOLING DEVICE LINKS ==="
+for z in /sys/class/thermal/thermal_zone*; do
+    [ -d "$z" ] || continue
+    for l in "$z"/cdev*; do
+        [ -L "$l" ] || continue
+        echo "$(basename "$z") -> $(readlink "$l")"
+    done
+done
+
+echo
 echo "=== DCVSH LIMIT ATTRIBUTES (if exposed) ==="
 for c in 0 4 7; do
     f="/sys/devices/system/cpu/cpu$c/cpufreq/dcvsh_freq_limit"
@@ -45,11 +65,12 @@ for z in /sys/class/thermal/thermal_zone*; do
     echo "### $z"
     [ -r "$z/type" ] && cat "$z/type"
     [ -r "$z/temp" ] && cat "$z/temp"
+    [ -r "$z/policy" ] && cat "$z/policy"
 done
 
 echo
 echo "=== EPSS / CPUFREQ KERNEL LOG ==="
-dmesg 2>&1 | grep -E 'EPSS_LUT|qcom-cpufreq-hw|CPUFREQ-HW|dcvsh|Skip: Index'
+dmesg 2>&1 | grep -E 'EPSS_RAW|EPSS_LUT|qcom-cpufreq-hw|CPUFREQ-HW|dcvsh|Skip: Index'
 echo
 echo "=== END ==="
 echo "Saved: $OUT"

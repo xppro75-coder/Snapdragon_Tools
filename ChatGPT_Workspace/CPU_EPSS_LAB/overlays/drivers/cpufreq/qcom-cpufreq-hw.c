@@ -456,6 +456,8 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 	u32 data, freq_data, volt_data, src, lval, i, core_count;
 	u32 prev_cc, prev_freq, cur_freq, volt;
 	u32 vc;
+	u32 raw_freq, raw_volt, raw_src, raw_lval, raw_core_count;
+	u32 raw_vc, raw_uv, raw_khz;
 	unsigned long cpu;
 
 	c->table = devm_kcalloc(dev, lut_max_entries + 1,
@@ -466,6 +468,34 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 	spin_lock_init(&c->skip_data.lock);
 	base_freq = c->reg_bases[REG_FREQ_LUT_TABLE];
 	base_volt = c->reg_bases[REG_VOLT_LUT_TABLE];
+
+	/*
+	 * Read-only diagnostic pass: dump EVERY hardware LUT row before
+	 * the normal OPP parser can stop at a duplicate frequency.
+	 * This pass performs MMIO reads only; it does not write EPSS.
+	 */
+	if (c->dump_epss_lut) {
+		for (i = 0; i < lut_max_entries; i++) {
+			raw_freq = readl_relaxed(base_freq + i * lut_row_size);
+			raw_volt = readl_relaxed(base_volt + i * lut_row_size);
+
+			raw_src = (raw_freq & GENMASK(31, 30)) >> 30;
+			raw_lval = raw_freq & GENMASK(7, 0);
+			raw_core_count = CORE_COUNT_VAL(raw_freq);
+			raw_uv = (raw_volt & GENMASK(11, 0)) * 1000;
+			raw_vc = raw_volt & GENMASK(21, 16);
+			raw_khz = raw_src ? c->xo_rate * raw_lval / 1000 :
+					    c->cpu_hw_rate / 1000;
+
+			dev_info(dev,
+				 "EPSS_RAW domain=%u cpu=%u row=%u freq_raw=0x%08x volt_raw=0x%08x src=%u lval=%u core_count=%u freq_khz=%u volt_uv=%u vc=%u xo_rate_hz=%lu cpu_hw_rate_hz=%lu\n",
+				 c->domain_id,
+				 (unsigned int)cpumask_first(&c->related_cpus), i,
+				 raw_freq, raw_volt, raw_src, raw_lval,
+				 raw_core_count, raw_khz, raw_uv, raw_vc,
+				 c->xo_rate, c->cpu_hw_rate);
+		}
+	}
 
 	prev_cc = 0;
 

@@ -86,7 +86,7 @@ python3 tools/parse_epss_dump.py epss_lut_dmesg.txt --out-dir epss_decoded
 python3 -m unittest discover -s tests -v
 ```
 
-The parser writes one CSV per domain and checks raw bitfields against the driver's decoded values and frequency formula. It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain why a high OPP may be absent from `scaling_available_frequencies` yet present in `scaling_boost_frequencies`. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
+The parser reads the full `EPSS_RAW` pre-pass, writes one CSV per domain, and checks raw bitfields against the decoded values and frequency formula. It verifies domain-to-CPU mapping (0→CPU0, 1→CPU4, 2→CPU7) and contiguous row indices. It also derives the driver's row class from the pinned DTS value `max_cores=4`: `normal`, `skip_pair_candidate` (`core_count=3`), or `boost_flagged` (other counts). These classes explain why a high OPP may be absent from `scaling_available_frequencies` yet present in `scaling_boost_frequencies`. Unit tests use explicitly synthetic parser fixtures; they are not CPU OPP data.
 
 ## Driver behavior discovered in the pinned source
 
@@ -112,7 +112,18 @@ Run from a root shell:
 su -c 'sh /sdcard/collect_cpufreq_state.sh /sdcard/epss_cpu_state.txt'
 ```
 
-The script records every policy's `scaling_available_frequencies`, `scaling_boost_frequencies`, `cpuinfo_max_freq`, current min/max, optional `dcvsh_freq_limit`, thermal zone readings, device fingerprint and EPSS kernel log. It does not write to CPUFreq, thermal, EPSS or boot partitions.
+The script records every policy's `scaling_available_frequencies`, `scaling_boost_frequencies`, `cpuinfo_max_freq`, current min/max, every thermal cooling device's `cur_state`/`max_state`, thermal-zone-to-cooling-device links, optional `dcvsh_freq_limit`, thermal zone readings, device fingerprint and EPSS kernel log. It does not write to CPUFreq, thermal, EPSS or boot partitions.
+
+## What the saved device logs already establish
+
+The saved policy snapshots show the full stock OPP lists already registered:
+- policy0: cpuinfo_max_freq=1804800, scaling_max_freq=1804800.
+- policy4: cpuinfo_max_freq=2419200, while scaling_max_freq was observed at 1670400 (another snapshot: 1862400).
+- policy7: cpuinfo_max_freq=3187200, while scaling_max_freq was observed at 1632000 (another snapshot: 1977600).
+
+A separate thermal snapshot recorded thermal-cpufreq-4 at cooling state 8/17 and thermal-cpufreq-7 at 13/20; the device-tree link dump maps thermal_zone28's two cooling links to those two CPUFreq cooling devices. Another captured thermal-zone listing identifies thermal_zone28 as pop-mem-step at 47.5°C. This strongly points to active thermal cooling as a source of the lower BIG/PRIME policy maxima, rather than missing EPSS OPP rows. The snapshots were collected at different times, so the exact cap-to-temperature correlation must be rechecked in one synchronized capture.
+
+The final Magisk module must not force scaling_max_freq to cpuinfo_max_freq while a relevant thermal cooling device is active. It should restore a normal policy ceiling only when thermal and power constraints are inactive, and must leave kernel thermal cooling in control.
 
 ## Next decision gate
 
