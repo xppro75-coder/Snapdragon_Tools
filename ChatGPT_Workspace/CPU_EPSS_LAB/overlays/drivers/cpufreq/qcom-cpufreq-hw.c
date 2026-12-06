@@ -77,6 +77,10 @@ struct cpufreq_qcom {
 	cpumask_t related_cpus;
 	unsigned int domain_id;
 	bool dump_epss_lut;
+	u32 *epss_raw_freq;
+	u32 *epss_raw_volt;
+	unsigned int epss_raw_rows;
+	bool epss_raw_valid;
 	unsigned int max_cores;
 	unsigned int lut_max_entries;
 	unsigned long xo_rate;
@@ -127,6 +131,73 @@ static const u16 cpufreq_qcom_epss_std_offsets[REG_ARRAY_SIZE] = {
 
 static struct cpufreq_counter qcom_cpufreq_counter[NR_CPUS];
 static struct cpufreq_qcom *qcom_freq_domain_map[NR_CPUS];
+static struct cpufreq_qcom *qcom_epss_domains[3];
+
+static ssize_t epss_raw_lut_show_domain(struct device *dev, char *buf,
+					unsigned int domain)
+{
+	struct cpufreq_qcom *c;
+	ssize_t len = 0;
+	unsigned int i;
+
+	if (domain >= ARRAY_SIZE(qcom_epss_domains))
+		return -EINVAL;
+
+	c = qcom_epss_domains[domain];
+	if (!c || !c->epss_raw_valid)
+		return -ENODATA;
+
+	len += scnprintf(buf + len, PAGE_SIZE - len,
+			 "domain=%u cpu=%u rows=%u\n", c->domain_id,
+			 (unsigned int)cpumask_first(&c->related_cpus),
+			 c->epss_raw_rows);
+
+	for (i = 0; i < c->epss_raw_rows; i++) {
+		if (len >= PAGE_SIZE)
+			return -EOVERFLOW;
+		len += scnprintf(buf + len, PAGE_SIZE - len,
+				 "row=%02u freq_raw=0x%08x volt_raw=0x%08x\n",
+				 i, c->epss_raw_freq[i], c->epss_raw_volt[i]);
+	}
+
+	return len;
+}
+
+static ssize_t epss_raw_lut_domain0_show(struct device *dev,
+					 struct device_attribute *attr, char *buf)
+{
+	return epss_raw_lut_show_domain(dev, buf, 0);
+}
+
+static ssize_t epss_raw_lut_domain1_show(struct device *dev,
+					 struct device_attribute *attr, char *buf)
+{
+	return epss_raw_lut_show_domain(dev, buf, 1);
+}
+
+static ssize_t epss_raw_lut_domain2_show(struct device *dev,
+					 struct device_attribute *attr, char *buf)
+{
+	return epss_raw_lut_show_domain(dev, buf, 2);
+}
+
+static DEVICE_ATTR(epss_raw_lut_domain0, 0444,
+		   epss_raw_lut_domain0_show, NULL);
+static DEVICE_ATTR(epss_raw_lut_domain1, 0444,
+		   epss_raw_lut_domain1_show, NULL);
+static DEVICE_ATTR(epss_raw_lut_domain2, 0444,
+		   epss_raw_lut_domain2_show, NULL);
+
+static struct attribute *epss_raw_lut_attrs[] = {
+	&dev_attr_epss_raw_lut_domain0.attr,
+	&dev_attr_epss_raw_lut_domain1.attr,
+	&dev_attr_epss_raw_lut_domain2.attr,
+	NULL,
+};
+
+static const struct attribute_group epss_raw_lut_attr_group = {
+	.attrs = epss_raw_lut_attrs,
+};
 
 static unsigned int qcom_cpufreq_hw_get(unsigned int cpu);
 
@@ -470,14 +541,23 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 	base_volt = c->reg_bases[REG_VOLT_LUT_TABLE];
 
 	/*
-	 * Read-only diagnostic pass: dump EVERY hardware LUT row before
-	 * the normal OPP parser can stop at a duplicate frequency.
-	 * This pass performs MMIO reads only; it does not write EPSS.
+	 * Read-only diagnostic pass: snapshot EVERY hardware LUT row before
+	 * the normal OPP parser can stop at a duplicate frequency. The raw
+	 * words are exposed later through read-only sysfs attributes.
 	 */
 	if (c->dump_epss_lut) {
+		c->epss_raw_freq = devm_kcalloc(dev, lut_max_entries,
+					       sizeof(*c->epss_raw_freq), GFP_KERNEL);
+		c->epss_raw_volt = devm_kcalloc(dev, lut_max_entries,
+					       sizeof(*c->epss_raw_volt), GFP_KERNEL);
+		if (!c->epss_raw_freq || !c->epss_raw_volt)
+			return -ENOMEM;
+
 		for (i = 0; i < lut_max_entries; i++) {
 			raw_freq = readl_relaxed(base_freq + i * lut_row_size);
 			raw_volt = readl_relaxed(base_volt + i * lut_row_size);
+			c->epss_raw_freq[i] = raw_freq;
+			c->epss_raw_volt[i] = raw_volt;
 
 			raw_src = (raw_freq & GENMASK(31, 30)) >> 30;
 			raw_lval = raw_freq & GENMASK(7, 0);
@@ -495,6 +575,8 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 				 raw_core_count, raw_khz, raw_uv, raw_vc,
 				 c->xo_rate, c->cpu_hw_rate);
 		}
+		c->epss_raw_rows = lut_max_entries;
+		c->epss_raw_valid = true;
 	}
 
 	prev_cc = 0;
@@ -681,6 +763,9 @@ static int qcom_cpu_resources_init(struct platform_device *pdev,
 		dev_err(dev, "Domain-%d failed to read LUT\n", index);
 		return ret;
 	}
+
+	if (c->dump_epss_lut && index < ARRAY_SIZE(qcom_epss_domains))
+		qcom_epss_domains[index] = c;
 
 	if (of_find_property(dev->of_node, "interrupts", NULL)) {
 		c->dcvsh_irq = of_irq_get(dev->of_node, index);
@@ -885,6 +970,17 @@ static int qcom_cpufreq_hw_driver_probe(struct platform_device *pdev)
 	if (rc) {
 		dev_err(&pdev->dev, "CPUFreq resource init failed\n");
 		return rc;
+	}
+
+	if (epss_dump_lut) {
+		rc = devm_device_add_group(&pdev->dev,
+					   &epss_raw_lut_attr_group);
+		if (rc) {
+			dev_err(&pdev->dev,
+				"Failed to create read-only EPSS LUT sysfs group: %d\n",
+				rc);
+			return rc;
+		}
 	}
 
 	rc = cpufreq_register_driver(&cpufreq_qcom_hw_driver);
