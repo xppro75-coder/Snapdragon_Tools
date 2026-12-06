@@ -58,7 +58,7 @@ jobs:
           import re
           source = Path("kernel/drivers/cpufreq/qcom-cpufreq-hw.c").read_text()
           start = source.index("Read-only diagnostic pass:")
-          end = source.index("\\n\\tprev_cc = 0;", start)
+          end = source.index("prev_cc = 0;", start)
           diagnostic = source[start:end]
           if re.search(r"\\bwritel(?:_relaxed)?\\s*\\(", diagnostic):
               raise SystemExit("EPSS raw snapshot block must remain read-only")
