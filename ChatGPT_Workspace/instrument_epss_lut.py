@@ -35,7 +35,7 @@ dump = r"""
 		cur_freq = src ? c->xo_rate * lval / 1000 :
 				c->cpu_hw_rate / 1000;
 		dev_info(dev,
-			 "EPSS_LUT_RAW cpu=%u row=%u raw_freq=0x%08x raw_volt=0x%08x src=%u lval=%u decoded_freq_khz=%u core_count=%u decoded_voltage_uv=%u vc=%u\\n",
+			 "EPSS_LUT_RAW cpu=%u row=%u raw_freq=0x%08x raw_volt=0x%08x src=%u lval=%u decoded_freq_khz=%u core_count=%u decoded_voltage_uv=%u vc=%u\n",
 			 cpumask_first(&c->related_cpus), i, raw_freq, raw_volt,
 			 src, lval, cur_freq, core_count, volt, vc);
 	}
