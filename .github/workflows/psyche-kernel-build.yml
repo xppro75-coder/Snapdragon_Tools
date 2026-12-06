@@ -34,13 +34,51 @@ jobs:
           git checkout --detach 3ebb63388f1c84d894a719411b51c131b64c729b
           git rev-parse HEAD | tee ../kernel-source-commit.txt
 
-      - name: Validate and apply read-only EPSS LUT instrumentation
+      - name: Instrument and verify all raw EPSS LUT rows
         working-directory: kernel
         run: |
-          git apply --check ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch
-          git apply ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("drivers/cpufreq/qcom-cpufreq-hw.c")
+          source = path.read_text()
+          old_decl = "\tu32 vc;\n"
+          new_decl = "\tu32 vc, raw_freq, raw_volt;\n"
+          assert source.count(old_decl) == 1, "Expected unique LUT variable declaration"
+          source = source.replace(old_decl, new_decl, 1)
+
+          anchor = "\tprev_cc = 0;\n\n\tfor (i = 0; i < lut_max_entries; i++) {"
+          dump = """\t/*
+\t * Diagnostic-only full EPSS LUT dump. Read every hardware row before
+\t * the normal cpufreq parser can stop at the first repeated entry.
+\t */
+\tfor (i = 0; i < lut_max_entries; i++) {
+\t\traw_freq = readl_relaxed(base_freq + i * lut_row_size);
+\t\traw_volt = readl_relaxed(base_volt + i * lut_row_size);
+\t\tsrc = (raw_freq & GENMASK(31, 30)) >> 30;
+\t\tlval = raw_freq & GENMASK(7, 0);
+\t\tcore_count = CORE_COUNT_VAL(raw_freq);
+\t\tvolt = (raw_volt & GENMASK(11, 0)) * 1000;
+\t\tvc = raw_volt & GENMASK(21, 16);
+\t\tcur_freq = src ? c->xo_rate * lval / 1000 :
+\t\t\t\tc->cpu_hw_rate / 1000;
+\t\tdev_info(dev,
+\t\t\t "EPSS_LUT_RAW cpu=%u row=%u raw_freq=0x%08x raw_volt=0x%08x src=%u lval=%u decoded_freq_khz=%u core_count=%u decoded_voltage_uv=%u vc=%u\\n",
+\t\t\t cpumask_first(&c->related_cpus), i, raw_freq, raw_volt,
+\t\t\t src, lval, cur_freq, core_count, volt, vc);
+\t}
+
+\tprev_cc = 0;
+
+\tfor (i = 0; i < lut_max_entries; i++) {"""
+          assert source.count(anchor) == 1, "Expected unique LUT parsing-loop anchor"
+          source = source.replace(anchor, dump, 1)
+          path.write_text(source)
+          print("Inserted full raw EPSS LUT dump for all rows")
+          PY
           git diff --check
           git diff -- drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q 'EPSS_LUT_RAW cpu=' drivers/cpufreq/qcom-cpufreq-hw.c
 
       - name: Install Proton Clang
         run: |
