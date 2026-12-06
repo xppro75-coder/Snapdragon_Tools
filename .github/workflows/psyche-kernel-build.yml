@@ -1,4 +1,5 @@
 name: psyche-kernel-build
+# Trigger rebuild after correcting the instrumentation source path
 
 on:
   push:
