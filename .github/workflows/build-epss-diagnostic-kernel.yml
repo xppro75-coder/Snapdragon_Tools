@@ -51,8 +51,8 @@ jobs:
           grep -q "epss_raw_lut_domain1" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "epss_raw_lut_domain2" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "devm_device_add_group" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
-          grep -q "c->epss_raw_freq[i] = raw_freq;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
-          grep -q "c->epss_raw_volt[i] = raw_volt;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -Fq "c->epss_raw_freq[i] = raw_freq;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -Fq "c->epss_raw_volt[i] = raw_volt;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           python3 - <<'PY'
           from pathlib import Path
           import re
