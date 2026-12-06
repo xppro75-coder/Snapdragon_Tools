@@ -2,7 +2,7 @@
 """Insert read-only raw EPSS LUT logging into the pinned Qualcomm cpufreq driver."""
 from pathlib import Path
 
-path = Path("drivers/cpufreq/qcom-cpufreq-hw.c")
+path = Path("kernel/drivers/cpufreq/qcom-cpufreq-hw.c")
 source = path.read_text()
 marker = "EPSS_LUT_RAW cpu=%u"
 if marker in source:
