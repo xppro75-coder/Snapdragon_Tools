@@ -3,6 +3,8 @@ name: Build EPSS read-only diagnostic kernel
 on:
   workflow_dispatch:
   push:
+    branches:
+      - cpu870/psyche-kernel-build
     paths:
       - "ChatGPT_Workspace/CPU_EPSS_LAB/overlays/**"
       - ".github/workflows/build-epss-diagnostic-kernel.yml"
@@ -100,10 +102,67 @@ jobs:
           grep -q '^is_slot_device=auto;$' package/anykernel.sh
           grep -q '^flash_boot;$' package/anykernel.sh
           ! grep -q '^[[:space:]]*flash_dtbo;' package/anykernel.sh
+          ! grep -Eq '^[[:space:]]*flash_vendor_boot;' package/anykernel.sh
+          ! grep -Eq '^[[:space:]]*block=(vendor_boot|dtbo);
+
+      - name: Upload diagnostic MIUI kernel and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
+          path: |
+            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
+            epss-build.log
+            kernel-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+ package/anykernel.sh
+          test "$(grep -Ec '^block=' package/anykernel.sh)" -eq 1
+          test "$(grep -Ec '^[[:space:]]*flash_' package/anykernel.sh)" -eq 1
+          test -f package/kernels/Image
           test -f package/kernels/dtb
           test ! -e package/dtb
+          ! find package -type f \( -iname '*vendor_boot*.img' -o -iname '*dtbo*.img' \) | grep -q .
           (cd package && zip -qr9 ../Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip .)
           unzip -t Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
+          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^anykernel.sh
+
+      - name: Upload diagnostic MIUI kernel and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
+          path: |
+            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
+            epss-build.log
+            kernel-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+
+          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^kernels/Image
+
+      - name: Upload diagnostic MIUI kernel and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
+          path: |
+            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
+            epss-build.log
+            kernel-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+
+          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^kernels/dtb
+
+      - name: Upload diagnostic MIUI kernel and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
+          path: |
+            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
+            epss-build.log
+            kernel-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+
           sha256sum Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip > kernel-sha256.txt
 
       - name: Upload diagnostic MIUI kernel and build log
