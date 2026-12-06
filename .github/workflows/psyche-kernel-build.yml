@@ -21,9 +21,11 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git curl wget bison flex zip unzip bc cpio libssl-dev ccache python-is-python3 libelf-dev dwarves
+          sudo apt-get install -y build-essential git curl wget bison flex zip unzip bc cpio libssl-dev ccache python-is-python3 libelf-dev dwarves libncurses-dev
+
       - name: Checkout build manifest
         uses: actions/checkout@v4
+
       - name: Fetch pinned kernel source
         run: |
           git clone --depth=1 https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git kernel
@@ -31,28 +33,49 @@ jobs:
           git fetch --depth=1 origin 3ebb63388f1c84d894a719411b51c131b64c729b
           git checkout --detach 3ebb63388f1c84d894a719411b51c131b64c729b
           git rev-parse HEAD | tee ../kernel-source-commit.txt
-      - name: Apply read-only EPSS LUT instrumentation\n        working-directory: kernel\n        run: |\n          git apply --check ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch\n          git apply ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch\n      - name: Install Proton Clang
+
+      - name: Validate and apply read-only EPSS LUT instrumentation
+        working-directory: kernel
+        run: |
+          git apply --check ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch
+          git apply ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch
+          git diff --check
+          git diff -- drivers/cpufreq/qcom-cpufreq-hw.c
+
+      - name: Install Proton Clang
         run: |
           mkdir -p "$HOME/proton-clang"
           wget -q https://github.com/kdrag0n/proton-clang/archive/refs/tags/20210522.zip -O /tmp/proton-clang.zip
           unzip -q /tmp/proton-clang.zip -d "$HOME/proton-clang"
           test -x "$HOME/proton-clang/proton-clang-20210522/bin/clang"
+          test -x "$HOME/proton-clang/proton-clang-20210522/bin/aarch64-linux-gnu-ld"
+          test -x "$HOME/proton-clang/proton-clang-20210522/bin/arm-linux-gnueabi-ld"
+
       - name: Build MIUI psyche kernel with read-only EPSS instrumentation
         working-directory: kernel
         run: |
           bash build.sh psyche
+
+      - name: Verify build outputs
+        working-directory: kernel
+        run: |
+          test -s out/arch/arm64/boot/Image
+          test -s out/arch/arm64/boot/dtb
+          find . -maxdepth 2 -type f -name 'Kernel_MIUI_psyche_NoKernelSU_*_anykernel3_*.zip' -size +1k -print -quit | grep -q .
+
       - name: Collect build outputs
         if: always()
         run: |
           mkdir -p build-output
           cp kernel-source-commit.txt build-output/ 2>/dev/null || true
-          find kernel -type f \( -name '*.zip' -o -name 'Image.gz-dtb' -o -name 'Image.gz' -o -name 'Image' -o -name '*.dtb' \) -size +1k -exec cp --parents {} build-output/ \; 2>/dev/null || true
+          find kernel -type f \( -name '*.zip' -o -name 'Image.gz-dtb' -o -name 'Image.gz' -o -name 'Image' -o -name 'dtb' -o -name '*.dtb' \) -size +1k -exec cp --parents {} build-output/ \; 2>/dev/null || true
           du -sh build-output || true
+
       - name: Upload kernel build artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: psyche-miui-baseline-kernel
+          name: psyche-miui-epss-diagnostic-kernel
           path: build-output/
           if-no-files-found: warn
           retention-days: 7
