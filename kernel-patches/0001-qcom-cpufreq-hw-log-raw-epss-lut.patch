@@ -1,11 +1,17 @@
 diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
-index 0000000..0000000 100644
 --- a/drivers/cpufreq/qcom-cpufreq-hw.c
 +++ b/drivers/cpufreq/qcom-cpufreq-hw.c
-@@
+@@ -450,7 +450,7 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+ 	struct device *dev = &pdev->dev, *cpu_dev;
+ 	void __iomem *base_freq, *base_volt;
+ 	u32 data, src, lval, i, core_count, prev_cc, prev_freq, cur_freq, volt;
 -	u32 vc;
 +	u32 vc, raw_freq, raw_volt;
-@@
+ 	unsigned long cpu;
+ 
+ 	c->table = devm_kcalloc(dev, lut_max_entries + 1,
+@@ -465,19 +465,23 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+ 
  	for (i = 0; i < lut_max_entries; i++) {
  		data = readl_relaxed(base_freq + i * lut_row_size);
 +		raw_freq = data;
@@ -17,10 +23,19 @@ index 0000000..0000000 100644
 +		raw_volt = data;
  		volt = (data & GENMASK(11, 0)) * 1000;
  		vc = data & GENMASK(21, 16);
-@@
+ 
+ 		if (src)
+ 			c->table[i].frequency = c->xo_rate * lval / 1000;
+ 		else
+ 			c->table[i].frequency = c->cpu_hw_rate / 1000;
+ 
+ 		cur_freq = c->table[i].frequency;
+ 
  		dev_dbg(dev, "index=%d freq=%d, core_count %d\n",
  			i, c->table[i].frequency, core_count);
 +		dev_info(dev,
 +			 "EPSS_LUT cpu=%u row=%u raw_freq=0x%08x raw_volt=0x%08x src=%u lval=%u freq_khz=%u core_count=%u voltage_uv=%u vc=%u\n",
 +			 cpumask_first(&c->related_cpus), i, raw_freq, raw_volt,
 +			 src, lval, c->table[i].frequency, core_count, volt, vc);
+ 
+ 		if (core_count != c->max_cores) {
