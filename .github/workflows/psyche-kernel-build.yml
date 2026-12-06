@@ -1,4 +1,5 @@
 name: psyche-kernel-build
+# Diagnostic build: dump every raw EPSS row for each discovered CPU frequency domain.
 
 on:
   push:
