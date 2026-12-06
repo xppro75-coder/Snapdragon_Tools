@@ -60,7 +60,7 @@ jobs:
           start = source.index("Read-only diagnostic pass:")
           end = source.index("prev_cc = 0;", start)
           diagnostic = source[start:end]
-          if re.search(r"\\bwritel(?:_relaxed)?\\s*\\(", diagnostic):
+          if re.search(r"\bwritel(?:_relaxed)?\s*\(", diagnostic):
               raise SystemExit("EPSS raw snapshot block must remain read-only")
           for required in ("readl_relaxed(base_freq", "readl_relaxed(base_volt",
                            "epss_raw_valid = true"):
