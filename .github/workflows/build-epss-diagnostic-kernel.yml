@@ -47,8 +47,26 @@ jobs:
           install -D ChatGPT_Workspace/CPU_EPSS_LAB/overlays/drivers/cpufreq/qcom-cpufreq-hw.c kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "EPSS_LUT domain=%u" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "epss_dump_lut" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
-          grep -q "raw_vc = (raw_volt & GENMASK(21, 16)) >> 16;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
-          ! grep -Eq "writel(_relaxed)?\(" kernel/drivers/cpufreq/qcom-cpufreq-hw.c | grep -q "EPSS"
+          grep -q "epss_raw_lut_domain0" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "epss_raw_lut_domain1" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "epss_raw_lut_domain2" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "devm_device_add_group" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "c->epss_raw_freq[i] = raw_freq;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          grep -q "c->epss_raw_volt[i] = raw_volt;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("kernel/drivers/cpufreq/qcom-cpufreq-hw.c").read_text()
+          start = source.index("Read-only diagnostic pass:")
+          end = source.index("\\n\\tprev_cc = 0;", start)
+          diagnostic = source[start:end]
+          if re.search(r"\\bwritel(?:_relaxed)?\\s*\\(", diagnostic):
+              raise SystemExit("EPSS raw snapshot block must remain read-only")
+          for required in ("readl_relaxed(base_freq", "readl_relaxed(base_volt",
+                           "epss_raw_valid = true"):
+              if required not in source:
+                  raise SystemExit(f"Missing diagnostic requirement: {required}")
+          PY
           git -C kernel diff --check
 
       - name: Install upstream Proton Clang toolchain
