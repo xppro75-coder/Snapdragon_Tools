@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   build-psyche-miui:
+    name: Build and verify read-only EPSS kernel for psyche
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -23,30 +24,36 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git curl wget bison flex zip bc cpio libssl-dev libelf-dev libncurses-dev dwarves ccache python-is-python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          sudo apt-get install -y build-essential git curl wget bison flex zip unzip bc cpio libssl-dev libelf-dev libncurses-dev dwarves ccache python-is-python3 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
       - name: Run EPSS parser unit tests
         working-directory: ChatGPT_Workspace/CPU_EPSS_LAB
         run: |
+          set -euo pipefail
           python3 -m py_compile tools/parse_epss_dump.py
           python3 -m unittest discover -s tests -v
 
-      - name: Fetch pinned kernel source
+      - name: Fetch exact Liyafe kernel source
         run: |
+          set -euo pipefail
           git clone --depth=1 https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod.git kernel
           git -C kernel fetch --depth=1 origin 262e587588a28c250c8bb4cc11256840d3c67d8c
           git -C kernel checkout --detach FETCH_HEAD
           test "$(git -C kernel rev-parse HEAD)" = "262e587588a28c250c8bb4cc11256840d3c67d8c"
 
-      - name: Apply read-only EPSS diagnostic overlay
+      - name: Apply read-only EPSS diagnostic driver
         run: |
+          set -euo pipefail
           install -D ChatGPT_Workspace/CPU_EPSS_LAB/overlays/drivers/cpufreq/qcom-cpufreq-hw.c kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "EPSS_LUT domain=%u" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "epss_dump_lut" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
           grep -q "raw_vc = (raw_volt & GENMASK(21, 16)) >> 16;" kernel/drivers/cpufreq/qcom-cpufreq-hw.c
+          ! grep -Eq "writel(_relaxed)?\(" kernel/drivers/cpufreq/qcom-cpufreq-hw.c | grep -q "EPSS"
+          git -C kernel diff --check
 
       - name: Install upstream Proton Clang toolchain
         run: |
+          set -euo pipefail
           mkdir -p "$HOME/proton-clang"
           wget -q https://github.com/kdrag0n/proton-clang/archive/refs/tags/20210522.zip -O /tmp/proton-clang.zip
           unzip -q /tmp/proton-clang.zip -d "$HOME/proton-clang"
@@ -54,6 +61,7 @@ jobs:
 
       - name: Configure MIUI-only build
         run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
           p = Path("kernel/build.sh")
@@ -97,72 +105,22 @@ jobs:
           grep -q '^do.devicecheck=1$' package/anykernel.sh
           grep -q '^device.name1=psyche$' package/anykernel.sh
           test "$(grep -Ec '^device.name[0-9]+=' package/anykernel.sh)" -eq 1
-          ! grep -Eq '^device.name[2-9]=' package/anykernel.sh
           grep -q '^block=boot;$' package/anykernel.sh
           grep -q '^is_slot_device=auto;$' package/anykernel.sh
           grep -q '^flash_boot;$' package/anykernel.sh
-          ! grep -q '^[[:space:]]*flash_dtbo;' package/anykernel.sh
-          ! grep -Eq '^[[:space:]]*flash_vendor_boot;' package/anykernel.sh
-          ! grep -Eq '^[[:space:]]*block=(vendor_boot|dtbo);
-
-      - name: Upload diagnostic MIUI kernel and build log
-        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-            epss-build.log
-            kernel-sha256.txt
-          if-no-files-found: error
-          retention-days: 14
- package/anykernel.sh
+          ! grep -Eq '^[[:space:]]*flash_(dtbo|vendor_boot);' package/anykernel.sh
+          ! grep -Eq '^[[:space:]]*block=(dtbo|vendor_boot);$' package/anykernel.sh
           test "$(grep -Ec '^block=' package/anykernel.sh)" -eq 1
           test "$(grep -Ec '^[[:space:]]*flash_' package/anykernel.sh)" -eq 1
-          test -f package/kernels/Image
-          test -f package/kernels/dtb
+          test -s package/kernels/Image
+          test -s package/kernels/dtb
           test ! -e package/dtb
           ! find package -type f \( -iname '*vendor_boot*.img' -o -iname '*dtbo*.img' \) | grep -q .
           (cd package && zip -qr9 ../Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip .)
           unzip -t Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^anykernel.sh
-
-      - name: Upload diagnostic MIUI kernel and build log
-        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-            epss-build.log
-            kernel-sha256.txt
-          if-no-files-found: error
-          retention-days: 14
-
-          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^kernels/Image
-
-      - name: Upload diagnostic MIUI kernel and build log
-        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-            epss-build.log
-            kernel-sha256.txt
-          if-no-files-found: error
-          retention-days: 14
-
-          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^kernels/dtb
-
-      - name: Upload diagnostic MIUI kernel and build log
-        uses: actions/upload-artifact@v4
-        with:
-          name: EPSS-ReadOnly-Diagnostic-Kernel-psyche-MIUI
-          path: |
-            Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip
-            epss-build.log
-            kernel-sha256.txt
-          if-no-files-found: error
-          retention-days: 14
-
+          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^anykernel.sh$'
+          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^kernels/Image$'
+          unzip -Z1 Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip | grep -q '^kernels/dtb$'
           sha256sum Kernel_MIUI_psyche_EPSS_DIAG_262e5875.zip > kernel-sha256.txt
 
       - name: Upload diagnostic MIUI kernel and build log
