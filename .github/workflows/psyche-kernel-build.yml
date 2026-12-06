@@ -50,6 +50,16 @@ jobs:
           test -x "$HOME/proton-clang/proton-clang-20210522/bin/aarch64-linux-gnu-ld"
           test -x "$HOME/proton-clang/proton-clang-20210522/bin/arm-linux-gnueabi-ld"
 
+      - name: Use system linker for host utilities
+        run: |
+          # Proton Clang 2021 ships an old generic host ld that cannot read Ubuntu 24.04 glibc RELR sections.
+          # Keep the ARM cross-linkers intact; let host gcc resolve /usr/bin/ld.
+          if [ -e "$HOME/proton-clang/proton-clang-20210522/bin/ld" ]; then
+            mv "$HOME/proton-clang/proton-clang-20210522/bin/ld" "$HOME/proton-clang/proton-clang-20210522/bin/ld.proton-host"
+          fi
+          command -v ld
+          ld --version | head -n 1
+
       - name: Build MIUI psyche kernel
         working-directory: kernel
         run: |
