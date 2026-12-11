@@ -154,13 +154,50 @@ def parse_table(data: bytes):
         if entries[i]["offset"] != prev["offset"] + prev["size"]:
             raise RuntimeError(f"Unexpected DTBO payload gap before entry {i}")
     last = entries[-1]
-    tail_start = last["offset"] + last["size"]
-    if tail_start > total_size:
-        raise RuntimeError("Last DTBO payload exceeds total_size")
-    if any(data[total_size:]):
-        raise RuntimeError("Unexpected non-zero bytes after dt_table total_size")
+    table_end = last["offset"] + last["size"]
+    if table_end != total_size:
+        raise RuntimeError(
+            f"Unexpected bytes after last DTBO payload: {table_end} != {total_size}"
+        )
+
+    # This backup is a complete AVB-wrapped DTBO partition. Preserve the
+    # original vbmeta block and footer offsets; only the footer's
+    # original_image_size is updated when the DT table grows.
+    footer_offset = len(data) - 64
+    if data[footer_offset:footer_offset + 4] != b"AVBf":
+        raise RuntimeError("Missing AVB footer at the end of stock DTBO partition")
+    if u32(data, footer_offset + 4) != 1 or u32(data, footer_offset + 8) != 0:
+        raise RuntimeError("Unexpected AVB footer version")
+    original_image_size = struct.unpack_from(">Q", data, footer_offset + 12)[0]
+    vbmeta_offset = struct.unpack_from(">Q", data, footer_offset + 20)[0]
+    vbmeta_size = struct.unpack_from(">Q", data, footer_offset + 28)[0]
+    if original_image_size != total_size:
+        raise RuntimeError("AVB footer original_image_size does not match DT table")
+    if vbmeta_offset < total_size or vbmeta_offset + vbmeta_size > footer_offset:
+        raise RuntimeError("AVB footer points outside the stock DTBO image")
+    if data[vbmeta_offset:vbmeta_offset + 4] != b"AVB0":
+        raise RuntimeError("AVB footer does not point to a vbmeta image")
+    if any(data[total_size:vbmeta_offset]):
+        raise RuntimeError("Unexpected non-zero gap before vbmeta")
+
+    auth_size = struct.unpack_from(">Q", data, vbmeta_offset + 12)[0]
+    aux_size = struct.unpack_from(">Q", data, vbmeta_offset + 20)[0]
+    algorithm = u32(data, vbmeta_offset + 28)
+    hash_size = struct.unpack_from(">Q", data, vbmeta_offset + 40)[0]
+    signature_size = struct.unpack_from(">Q", data, vbmeta_offset + 56)[0]
+    public_key_size = struct.unpack_from(">Q", data, vbmeta_offset + 72)[0]
+    if (algorithm, auth_size, hash_size, signature_size, public_key_size) != (0, 0, 0, 0, 0):
+        raise RuntimeError(
+            "Stock DTBO vbmeta is authenticated; refusing to alter it without "
+            "the signing key"
+        )
+    if 256 + auth_size + aux_size != vbmeta_size:
+        raise RuntimeError("Unexpected AVB vbmeta block geometry")
+    if any(data[vbmeta_offset + vbmeta_size:footer_offset]):
+        raise RuntimeError("Unexpected non-zero data between vbmeta and AVB footer")
+
     return (total_size, header_size, entry_size, count, entries_offset,
-            page_size, version, entries, data[tail_start:total_size])
+            page_size, version, entries, vbmeta_offset, vbmeta_size, footer_offset)
 
 
 def main() -> None:
@@ -169,7 +206,7 @@ def main() -> None:
     source_path, output_path = map(Path, sys.argv[1:])
     original = source_path.read_bytes()
     (total_size, header_size, entry_size, count, entries_offset, page_size,
-     version, entries, tail) = parse_table(original)
+     version, entries, vbmeta_offset, vbmeta_size, footer_offset) = parse_table(original)
 
     target = entries[PROFILE_INDEX]
     start = target["offset"]
@@ -253,12 +290,19 @@ def main() -> None:
         output.extend(payload)
         new_entries.append({"size": len(payload), "offset": cursor})
         cursor += len(payload)
-    output.extend(tail)
     new_total_size = len(output)
+    if new_total_size > vbmeta_offset:
+        raise RuntimeError(
+            f"Modified DTBO overlaps AVB vbmeta: {new_total_size} > {vbmeta_offset}"
+        )
     put_u32(output, 4, new_total_size)
-    if new_total_size > EXPECTED_IMAGE_SIZE:
-        raise RuntimeError("Modified DTBO exceeds the 32 MiB partition")
-    output.extend(b"\0" * (EXPECTED_IMAGE_SIZE - len(output)))
+    # Keep vbmeta and the AVB footer at their original absolute offsets.
+    output.extend(b"\0" * (vbmeta_offset - len(output)))
+    output.extend(original[vbmeta_offset:])
+    if len(output) != EXPECTED_IMAGE_SIZE:
+        raise RuntimeError("Rebuilt DTBO partition size changed unexpectedly")
+    footer_out = len(output) - 64
+    struct.pack_into(">Q", output, footer_out + 12, new_total_size)
 
     rebuilt = bytes(output)
     # Full table checks: only the psyche payload changes; all other FDTs and
@@ -270,12 +314,23 @@ def main() -> None:
         size = new_entries[i]["size"]
         if rebuilt[begin:begin + size] != original[entry["offset"]:entry["offset"] + entry["size"]]:
             raise RuntimeError(f"Non-psyche DTBO payload {i} changed")
-    if any(rebuilt[new_total_size:]):
-        raise RuntimeError("Output partition padding is not zero-filled")
-    if any(original[total_size:]):
-        raise RuntimeError("Original partition padding is not zero-filled")
+    # Preserve the AVB vbmeta block and footer geometry. The stock vbmeta uses
+    # algorithm NONE (no hash/signature), so its block remains byte-identical.
+    if rebuilt[vbmeta_offset:vbmeta_offset + vbmeta_size] != original[vbmeta_offset:vbmeta_offset + vbmeta_size]:
+        raise RuntimeError("AVB vbmeta block changed unexpectedly")
+    if rebuilt[footer_offset:footer_offset + 12] != original[footer_offset:footer_offset + 12]:
+        raise RuntimeError("AVB footer header changed unexpectedly")
+    if rebuilt[footer_offset + 20:] != original[footer_offset + 20:]:
+        raise RuntimeError("AVB footer fields other than original_image_size changed")
+    if struct.unpack_from(">Q", rebuilt, footer_offset + 12)[0] != new_total_size:
+        raise RuntimeError("AVB footer original_image_size failed readback")
     # Re-parse the finished image and verify table geometry and metadata.
-    (check_total, _, _, check_count, _, _, _, check_entries, _) = parse_table(rebuilt)
+    (check_total, _, _, check_count, _, _, _, check_entries, check_vbmeta,
+     check_vbmeta_size, check_footer) = parse_table(rebuilt)
+    if (check_vbmeta, check_vbmeta_size, check_footer) != (
+        vbmeta_offset, vbmeta_size, footer_offset
+    ):
+        raise RuntimeError("AVB metadata offsets changed unexpectedly")
     if check_total != new_total_size or check_count != count:
         raise RuntimeError("Rebuilt DT table header failed readback")
     for i, entry in enumerate(entries):
