@@ -39,6 +39,10 @@ def u32(data: bytes, offset: int) -> int:
     return struct.unpack_from(">I", data, offset)[0]
 
 
+def u64(data: bytes, offset: int) -> int:
+    return struct.unpack_from(">Q", data, offset)[0]
+
+
 def put_u32(data: bytearray, offset: int, value: int) -> None:
     struct.pack_into(">I", data, offset, value)
 
@@ -180,12 +184,14 @@ def parse_table(data: bytes):
     if any(data[total_size:vbmeta_offset]):
         raise RuntimeError("Unexpected non-zero gap before vbmeta")
 
-    auth_size = struct.unpack_from(">Q", data, vbmeta_offset + 12)[0]
-    aux_size = struct.unpack_from(">Q", data, vbmeta_offset + 20)[0]
+    auth_size = u64(data, vbmeta_offset + 12)
+    aux_size = u64(data, vbmeta_offset + 20)
     algorithm = u32(data, vbmeta_offset + 28)
-    hash_size = struct.unpack_from(">Q", data, vbmeta_offset + 40)[0]
-    signature_size = struct.unpack_from(">Q", data, vbmeta_offset + 56)[0]
-    public_key_size = struct.unpack_from(">Q", data, vbmeta_offset + 72)[0]
+    hash_size = u64(data, vbmeta_offset + 40)
+    signature_size = u64(data, vbmeta_offset + 56)
+    public_key_size = u64(data, vbmeta_offset + 72)
+    desc_offset = u64(data, vbmeta_offset + 96)
+    desc_size = u64(data, vbmeta_offset + 104)
     if (algorithm, auth_size, hash_size, signature_size, public_key_size) != (0, 0, 0, 0, 0):
         raise RuntimeError(
             "Stock DTBO vbmeta is authenticated; refusing to alter it without "
@@ -193,11 +199,48 @@ def parse_table(data: bytes):
         )
     if 256 + auth_size + aux_size != vbmeta_size:
         raise RuntimeError("Unexpected AVB vbmeta block geometry")
+    if desc_offset + desc_size > aux_size:
+        raise RuntimeError("AVB descriptor block exceeds auxiliary data")
+
+    # The unsigned stock vbmeta contains a SHA-256 hash descriptor for dtbo.
+    # Validate its current digest before changing the image.
+    desc_start = vbmeta_offset + 256 + auth_size + desc_offset
+    if u64(data, desc_start) != 2:
+        raise RuntimeError("Expected AVB hash descriptor as first descriptor")
+    if u64(data, desc_start + 8) != 184:
+        raise RuntimeError("Unexpected AVB hash descriptor size")
+    if u64(data, desc_start + 16) != total_size:
+        raise RuntimeError("AVB hash descriptor image_size does not match DT table")
+    hash_algorithm = data[desc_start + 24:desc_start + 56].split(b"\\0", 1)[0]
+    part_len, salt_len, digest_len, descriptor_flags = struct.unpack_from(
+        ">4I", data, desc_start + 56
+    )
+    if (hash_algorithm, part_len, salt_len, digest_len, descriptor_flags) != (
+        b"sha256", 4, 32, 32, 0
+    ):
+        raise RuntimeError("Unexpected stock DTBO AVB hash descriptor format")
+    variable = desc_start + 132
+    partition_name = data[variable:variable + part_len]
+    salt = data[variable + part_len:variable + part_len + salt_len]
+    digest_offset = variable + part_len + salt_len
+    stored_digest = data[digest_offset:digest_offset + digest_len]
+    if partition_name != b"dtbo":
+        raise RuntimeError(f"Unexpected AVB partition name: {partition_name!r}")
+    prefix_digest = hashlib.sha256(salt + data[:total_size]).digest()
+    suffix_digest = hashlib.sha256(data[:total_size] + salt).digest()
+    if stored_digest == prefix_digest:
+        hash_mode = "salt-prefix"
+    elif stored_digest == suffix_digest:
+        hash_mode = "salt-suffix"
+    else:
+        raise RuntimeError("Original AVB SHA-256 descriptor does not match stock DTBO")
+
     if any(data[vbmeta_offset + vbmeta_size:footer_offset]):
         raise RuntimeError("Unexpected non-zero data between vbmeta and AVB footer")
 
     return (total_size, header_size, entry_size, count, entries_offset,
-            page_size, version, entries, vbmeta_offset, vbmeta_size, footer_offset)
+            page_size, version, entries, vbmeta_offset, vbmeta_size,
+            footer_offset, desc_start, digest_offset, salt, hash_mode)
 
 
 def main() -> None:
@@ -206,7 +249,8 @@ def main() -> None:
     source_path, output_path = map(Path, sys.argv[1:])
     original = source_path.read_bytes()
     (total_size, header_size, entry_size, count, entries_offset, page_size,
-     version, entries, vbmeta_offset, vbmeta_size, footer_offset) = parse_table(original)
+     version, entries, vbmeta_offset, vbmeta_size, footer_offset,
+     hash_desc_start, digest_offset, avb_salt, hash_mode) = parse_table(original)
 
     target = entries[PROFILE_INDEX]
     start = target["offset"]
@@ -303,6 +347,13 @@ def main() -> None:
         raise RuntimeError("Rebuilt DTBO partition size changed unexpectedly")
     footer_out = len(output) - 64
     struct.pack_into(">Q", output, footer_out + 12, new_total_size)
+    struct.pack_into(">Q", output, hash_desc_start + 16, new_total_size)
+    image_digest_input = bytes(output[:new_total_size])
+    if hash_mode == "salt-prefix":
+        new_digest = hashlib.sha256(avb_salt + image_digest_input).digest()
+    else:
+        new_digest = hashlib.sha256(image_digest_input + avb_salt).digest()
+    output[digest_offset:digest_offset + 32] = new_digest
 
     rebuilt = bytes(output)
     # Full table checks: only the psyche payload changes; all other FDT
@@ -317,8 +368,12 @@ def main() -> None:
             raise RuntimeError(f"Non-psyche DTBO payload {i} changed")
     # Preserve the AVB vbmeta block and footer geometry. The stock vbmeta uses
     # algorithm NONE (no hash/signature), so its block remains byte-identical.
-    if rebuilt[vbmeta_offset:vbmeta_offset + vbmeta_size] != original[vbmeta_offset:vbmeta_offset + vbmeta_size]:
-        raise RuntimeError("AVB vbmeta block changed unexpectedly")
+    if rebuilt[vbmeta_offset:hash_desc_start + 16] != original[vbmeta_offset:hash_desc_start + 16]:
+        raise RuntimeError("AVB vbmeta header/hash descriptor header changed unexpectedly")
+    if rebuilt[hash_desc_start + 24:digest_offset] != original[hash_desc_start + 24:digest_offset]:
+        raise RuntimeError("AVB hash descriptor metadata changed unexpectedly")
+    if rebuilt[digest_offset + 32:vbmeta_offset + vbmeta_size] != original[digest_offset + 32:vbmeta_offset + vbmeta_size]:
+        raise RuntimeError("AVB vbmeta data after the hash descriptor changed")
     if rebuilt[footer_offset:footer_offset + 12] != original[footer_offset:footer_offset + 12]:
         raise RuntimeError("AVB footer header changed unexpectedly")
     if rebuilt[footer_offset + 20:] != original[footer_offset + 20:]:
@@ -327,9 +382,12 @@ def main() -> None:
         raise RuntimeError("AVB footer original_image_size failed readback")
     # Re-parse the finished image and verify table geometry and metadata.
     (check_total, _, _, check_count, _, _, _, check_entries, check_vbmeta,
-     check_vbmeta_size, check_footer) = parse_table(rebuilt)
-    if (check_vbmeta, check_vbmeta_size, check_footer) != (
-        vbmeta_offset, vbmeta_size, footer_offset
+     check_vbmeta_size, check_footer, check_desc, check_digest, check_salt,
+     check_mode) = parse_table(rebuilt)
+    if (check_vbmeta, check_vbmeta_size, check_footer, check_desc,
+        check_digest, check_salt, check_mode) != (
+        vbmeta_offset, vbmeta_size, footer_offset, hash_desc_start,
+        digest_offset, avb_salt, hash_mode
     ):
         raise RuntimeError("AVB metadata offsets changed unexpectedly")
     if check_total != new_total_size or check_count != count:
@@ -357,6 +415,7 @@ def main() -> None:
     print(f"AVB vbmeta offset preserved: {vbmeta_offset}")
     print(f"AVB vbmeta size preserved: {vbmeta_size}")
     print(f"AVB footer original_image_size updated: {new_total_size}")
+    print(f"AVB SHA-256 descriptor recomputed ({hash_mode})")
     print("AVB vbmeta algorithm: NONE (no auth block/signature)")
     print(f"Image size: {len(rebuilt)} bytes")
 
