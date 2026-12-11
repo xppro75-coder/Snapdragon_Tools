@@ -54,17 +54,42 @@ source = source.replace(
 pattern = re.compile(
     r"(?s)userflavor=.*?\n\n## AnyKernel boot install"
 )
-replacement = '''miui_version="$(file_getprop /system/build.prop "ro.miui.ui.version.name")";
-if [ -z "$miui_version" ]; then
-    miui_version="$(file_getprop /system/system/build.prop "ro.miui.ui.version.name")";
+replacement = '''miui_fingerprint="$(getprop ro.vendor.build.fingerprint)";
+if [ -z "$miui_fingerprint" ]; then
+    miui_fingerprint="$(getprop ro.system.build.fingerprint)";
 fi;
-if [ -z "$miui_version" ]; then
-    miui_version="$(file_getprop /system_root/system/build.prop "ro.miui.ui.version.name")";
+if [ -z "$miui_fingerprint" ]; then
+    miui_fingerprint="$(file_getprop /vendor/build.prop "ro.vendor.build.fingerprint")";
 fi;
-if [ -z "$miui_version" ]; then
-    ui_print "  -> MIUI firmware was not detected. This ZIP is MIUI-only. Aborting...";
-    exit 1;
+if [ -z "$miui_fingerprint" ]; then
+    miui_fingerprint="$(file_getprop /system/vendor/build.prop "ro.vendor.build.fingerprint")";
 fi;
+miui_incremental="$(getprop ro.vendor.build.version.incremental)";
+if [ -z "$miui_incremental" ]; then
+    miui_incremental="$(getprop ro.system.build.version.incremental)";
+fi;
+if [ -z "$miui_incremental" ]; then
+    miui_incremental="$(file_getprop /vendor/build.prop "ro.vendor.build.version.incremental")";
+fi;
+if [ -z "$miui_incremental" ]; then
+    miui_incremental="$(file_getprop /system/build.prop "ro.build.version.incremental")";
+fi;
+case "$miui_fingerprint" in
+    Xiaomi/psyche/psyche:*:user/release-keys) ;;
+    *)
+        ui_print "  -> Xiaomi psyche stock MIUI fingerprint was not detected. Aborting...";
+        exit 1;
+        ;;
+esac;
+case "$miui_incremental" in
+    V[0-9]*)
+        ui_print "  -> MIUI firmware $miui_incremental detected from $miui_fingerprint";
+        ;;
+    *)
+        ui_print "  -> MIUI firmware version was not detected. Aborting...";
+        exit 1;
+        ;;
+esac;
 os="miui"; os_string="MIUI ROM";
 ui_print "  -> $os_string is detected!";
 if [ -f $home/kernels/$os/Image ] && [ -f $home/kernels/$os/dtb ] && [ -f $home/kernels/$os/dtbo.img ]; then
