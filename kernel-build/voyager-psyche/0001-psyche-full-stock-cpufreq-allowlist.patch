@@ -67,7 +67,7 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
  
  	spin_lock_init(&c->skip_data.lock);
  	base_freq = c->reg_bases[REG_FREQ_LUT_TABLE];
-@@ -479,51 +523,68 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
+@@ -479,53 +523,68 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
  		else
  			c->table[i].frequency = c->cpu_hw_rate / 1000;
  
@@ -87,6 +87,8 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
  				c->skip_data.cc = core_count;
  				c->skip_data.final_index = i + 1;
  				c->skip_data.low_temp_index = i + 1;
+-				c->skip_data.prev_freq =
+-						c->table[i-1].frequency;
 +				c->skip_data.prev_freq = prev_raw_freq;
  				c->skip_data.prev_index = i - 1;
  				c->skip_data.prev_cc = prev_cc;
