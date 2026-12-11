@@ -19,6 +19,9 @@ prebuilt = prebuilt_dir / "dtbo.img"
 
 if not hook.is_file():
     raise SystemExit(f"Missing Voyager MIUI hook: {hook}")
+hardener = recipe_root / "kernel-build/voyager-psyche/0005-harden-psyche-anykernel.py"
+if not hardener.is_file():
+    raise SystemExit(f"Missing psyche AnyKernel hardener: {hardener}")
 if not stock_dtbo.is_file() or stock_dtbo.stat().st_size != 32 * 1024 * 1024:
     raise SystemExit("Patched stock DTBO is missing or is not exactly 32 MiB")
 
