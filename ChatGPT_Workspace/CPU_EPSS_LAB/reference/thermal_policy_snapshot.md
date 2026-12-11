@@ -27,7 +27,7 @@ The runtime thermal-zone link dump maps:
 
 ## Exact state-to-frequency match
 
-The pinned kernel's [cpu_cooling.c](https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod/blob/262e587588a28c250c8bb4cc11256840d3c67d8c/drivers/thermal/cpu_cooling.c) maps a cooling state to an index in the ascending CPUFreq table using:
+The archived diagnostic capture's cooling-state mapping corresponds to an index in the ascending CPUFreq table using:
 
 index = max_level - cur_state
 
@@ -38,8 +38,8 @@ These values exactly match the captured policy max limits. The hardware OPP tabl
 
 ## Important source-of-request caveat
 
-The pinned kernel exposes cooling-device cur_state as read/write. thermal_sysfs.c stores writes in sysfs_cur_state_req; thermal_helpers.c combines that request with thermal-zone instance targets. Therefore a nonzero cdev state can come from a thermal-zone request or a userspace request from a thermal daemon/tuning app. It does not by itself prove a temperature trip was crossed.
+The archived diagnostic kernel exposed cooling-device cur_state as read/write. thermal_sysfs.c stores writes in sysfs_cur_state_req; thermal_helpers.c combines that request with thermal-zone instance targets. Therefore a nonzero cdev state can come from a thermal-zone request or a userspace request from a thermal daemon/tuning app. It does not by itself prove a temperature trip was crossed.
 
 A separate earlier snapshot showed thermal_zone28 as pop-mem-step at 47.5°C. The original Xiaomi DTS has a 95°C trip for pop-mem-step. These were not simultaneous captures, and the active MIUI DTB may differ. Collect runtime trip-point values, cdev links and cdev states together before identifying the writer.
 
-**Safety:** do not force scaling_max_freq=cpuinfo_max_freq while the relevant cooling device is nonzero. Do not clear cur_state or disable thermal controls as part of the stock-frequency module. A future policy-restorer may act only after thermal/manual cooling requests have cleared and a separate nonthermal cap is proven.
+**Scope and safety:** this is a historical device snapshot, not Voyager's current runtime state. Preserve Voyager's own thermal and DCVSH logic. Do not force scaling_max_freq=cpuinfo_max_freq while the relevant cooling device is nonzero. Do not clear cur_state or disable thermal controls as part of the stock-frequency module. A future policy-restorer may act only after thermal/manual cooling requests have cleared and a separate nonthermal cap is proven.

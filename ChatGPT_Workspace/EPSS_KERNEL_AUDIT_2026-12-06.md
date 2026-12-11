@@ -3,15 +3,17 @@
 Target: Xiaomi Mi 12X (psyche), Snapdragon 870 / SM8250, MIUI Android 13.
 Purpose: establish a source-backed path toward a test kernel and a safe CPU-frequency-table module. This is an audit note, not a claim that a kernel has been built or flashed.
 
-## Source inspected
+## Reference scope
 
-- Kernel: https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod
-- Branch: `android15-lineage22-mod`
-- Relevant files:
-  - `drivers/cpufreq/qcom-cpufreq-hw.c`
-  - `arch/arm64/boot/dts/vendor/qcom/kona.dtsi`
-  - `arch/arm64/boot/dts/vendor/qcom/psyche-sm8250.dtsi`
-  - `arch/arm64/configs/psyche_defconfig`
+This is a historical EPSS driver audit retained for its register-map and raw-data context.
+It is not an active build recipe and does not identify the source used for the current kernel.
+The active kernel base is Voyager:
+`logic10492/Kernel_Xiaomi_sm8250_S`, pinned to
+`89ed53f357747e364f3e5018259b108971ddfdd3`.
+
+Use Voyager's own CPUFreq, thermal and DCVSH source as the authority for all current
+implementation decisions. The archived register and decoding observations must be
+revalidated against that source before they are used to change runtime behavior.
 
 ## Confirmed source facts
 
