@@ -57,11 +57,10 @@ jobs:
       - name: Guard optional KernelSU hooks for no-KSU build
         run: |
           cd voyager
-          git apply --check "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0003-guard-optional-kernelsu-hooks.patch"
-          git apply "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0003-guard-optional-kernelsu-hooks.patch"
+          python3 "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0003-guard-optional-kernelsu-hooks.py"
           git diff --check
           for f in fs/open.c fs/read_write.c fs/stat.c fs/exec.c; do
-            grep -q '#ifdef CONFIG_KSU' "$f"
+            test "$(grep -c '#ifdef CONFIG_KSU' "$f")" -ge 1
           done
 
       - name: Build psyche MIUI kernel
