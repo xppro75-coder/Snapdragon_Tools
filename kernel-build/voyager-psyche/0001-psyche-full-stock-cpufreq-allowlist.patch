@@ -80,21 +80,14 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
 +			i, raw_freq, core_count);
  
 -		if (core_count != c->max_cores) {
-+		if (!of_find_freq(of_table, of_len, raw_freq)) {
-+			c->table[i].frequency = CPUFREQ_ENTRY_INVALID;
-+			cur_freq = CPUFREQ_ENTRY_INVALID;
-+			dev_dbg(dev, "Domain-%d filtered frequency %u kHz\n",
-+				domain_index, raw_freq);
-+		} else if (core_count != c->max_cores) {
+ 		if (core_count != c->max_cores) {
  			if (core_count == (c->max_cores - 1)) {
  				c->skip_data.skip = true;
  				c->skip_data.high_temp_index = i;
- 				c->skip_data.freq = cur_freq;
+ 				c->skip_data.freq = raw_freq;
  				c->skip_data.cc = core_count;
  				c->skip_data.final_index = i + 1;
  				c->skip_data.low_temp_index = i + 1;
--				c->skip_data.prev_freq =
--						c->table[i-1].frequency;
 +				c->skip_data.prev_freq = prev_raw_freq;
  				c->skip_data.prev_index = i - 1;
  				c->skip_data.prev_cc = prev_cc;
@@ -103,6 +96,18 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
  				c->table[i].flags = CPUFREQ_BOOST_FREQ;
  			}
  		}
++
++		/*
++		 * Apply the DT allowlist after preserving hardware core-count and
++		 * DCVSH boundary bookkeeping. Filtering must not suppress the
++		 * original thermal/skip-state discovery.
++		 */
++		if (!of_find_freq(of_table, of_len, raw_freq)) {
++			cur_freq = CPUFREQ_ENTRY_INVALID;
++			c->table[i].frequency = CPUFREQ_ENTRY_INVALID;
++			dev_dbg(dev, "Domain-%d filtered frequency %u kHz\n",
++				domain_index, raw_freq);
++		}
  
  		/*
  		 * Two of the same frequencies with the same core counts means
