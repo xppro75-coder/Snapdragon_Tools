@@ -305,8 +305,9 @@ def main() -> None:
     struct.pack_into(">Q", output, footer_out + 12, new_total_size)
 
     rebuilt = bytes(output)
-    # Full table checks: only the psyche payload changes; all other FDTs and
-    # the original table tail remain byte-identical.
+    # Full table checks: only the psyche payload changes; all other FDT
+    # payloads, vbmeta bytes, and the AVB footer remain byte-identical except
+    # for the footer's original_image_size field.
     for i, entry in enumerate(entries):
         if i == PROFILE_INDEX:
             continue
@@ -353,6 +354,10 @@ def main() -> None:
     print("CPUFreq OPP counts: LITTLE=17 GOLD=18 PRIME=21")
     print(f"Original table total_size: {total_size}")
     print(f"Modified table total_size: {new_total_size}")
+    print(f"AVB vbmeta offset preserved: {vbmeta_offset}")
+    print(f"AVB vbmeta size preserved: {vbmeta_size}")
+    print(f"AVB footer original_image_size updated: {new_total_size}")
+    print("AVB vbmeta algorithm: NONE (no auth block/signature)")
     print(f"Image size: {len(rebuilt)} bytes")
 
 
