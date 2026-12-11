@@ -43,7 +43,10 @@ if len(matches) != 1:
 match = matches[0]
 indent = match.group(1)
 inject = (
-    match.group(0)
+    indent
+    + 'test "$(git -C anykernel rev-parse HEAD)" = "ee76c74567bb220a829c214ade41625d365cf103" || { echo "Unexpected AnyKernel3 revision"; exit 1; }'
+    + "\n"
+    + match.group(0)
     + "\n"
     + indent
     + 'python3 "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0005-harden-psyche-anykernel.py" anykernel/anykernel.sh'
@@ -63,4 +66,4 @@ if prebuilt.stat().st_size != 32 * 1024 * 1024:
     raise SystemExit("Copied prebuilt DTBO size verification failed")
 print("Voyager MIUI hook prepared for psyche.")
 print(f"Stock MIUI DTBO staged: {prebuilt} ({prebuilt.stat().st_size} bytes)")
-print("PREBUILT_DTBO enabled for psyche; AnyKernel hardening runs before ZIP creation.")
+print("PREBUILT_DTBO enabled for psyche; pinned AnyKernel3 revision and hardening run before ZIP creation.")
