@@ -29,7 +29,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache clang-14 device-tree-compiler flex gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi libelf-dev libncurses-dev libssl-dev lld-14 python3 rsync zip
+          sudo apt-get install -y bc bison build-essential ccache clang-14 device-tree-compiler flex gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi libelf-dev libncurses-dev libssl-dev lld-14 python3 rsync unzip zip
 
       - name: Fetch pinned Voyager source
         run: |
@@ -63,6 +63,14 @@ jobs:
             test "$(grep -c '#ifdef CONFIG_KSU' "$f")" -ge 1
           done
 
+      - name: Prepare stock MIUI DTBO and psyche-only installer
+        run: |
+          python3 -m py_compile kernel-build/voyager-psyche/0004-patch-stock-miui-dtbo.py kernel-build/voyager-psyche/0005-harden-psyche-anykernel.py kernel-build/voyager-psyche/0006-prepare-psyche-miui-build.py
+          curl -fL --retry 3 --retry-delay 2 https://raw.githubusercontent.com/xppro75-coder/Snapdragon_Tools/main/Project_Snapdragon_Tools/MI12X/dtbo.emmc.win -o "$RUNNER_TEMP/stock-dtbo.emmc.win"
+          python3 kernel-build/voyager-psyche/0004-patch-stock-miui-dtbo.py "$RUNNER_TEMP/stock-dtbo.emmc.win" "$RUNNER_TEMP/stock-dtbo.modified.img" | tee "$RUNNER_TEMP/stock-dtbo-manifest.txt"
+          python3 kernel-build/voyager-psyche/0006-prepare-psyche-miui-build.py "$GITHUB_WORKSPACE/voyager" "$RUNNER_TEMP/stock-dtbo.modified.img" "$GITHUB_WORKSPACE"
+          test "$(stat -c%s voyager/build_config/prebuilts/dtbo.img)" -eq 33554432
+
       - name: Build psyche MIUI kernel
         run: |
           cd voyager
@@ -72,7 +80,39 @@ jobs:
           test -s anykernel/kernels/miui/Image
           test -s anykernel/kernels/miui/dtb
           test -s anykernel/kernels/miui/dtbo.img
-          test -s anykernel/out/*.zip
+          test "$(stat -c%s anykernel/kernels/miui/dtbo.img)" -eq 33554432
+          grep -q 'do.devicecheck=1' anykernel/anykernel.sh
+          grep -q '^device.name1=psyche
+      - name: Collect build outputs
+        if: always()
+        run: |
+          mkdir -p build-artifacts
+          cp voyager-build.log build-artifacts/ 2>/dev/null || true
+          cp voyager/out/.config build-artifacts/psyche-miui.config 2>/dev/null || true
+          cp voyager/anykernel/out/*.zip build-artifacts/ 2>/dev/null || true
+          cp voyager/anykernel/kernels/miui/Image build-artifacts/ 2>/dev/null || true
+          cp voyager/anykernel/kernels/miui/dtb build-artifacts/ 2>/dev/null || true
+          cp voyager/anykernel/kernels/miui/dtbo.img build-artifacts/ 2>/dev/null || true
+          cp "$RUNNER_TEMP/stock-dtbo-manifest.txt" build-artifacts/ 2>/dev/null || true
+          if [ -f build-artifacts/Image ]; then (cd build-artifacts && sha256sum Image dtb dtbo.img *.zip > SHA256SUMS.txt); fi
+
+      - name: Upload kernel build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Voyager-psyche-MIUI-CPUFreq-${{ github.run_number }}
+          path: build-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+ anykernel/anykernel.sh
+          ! grep -Eq '^device.name[2-9]=' anykernel/anykernel.sh
+          grep -q 'ro.miui.ui.version.name' anykernel/anykernel.sh
+          ZIP="$(find anykernel/out -maxdepth 1 -type f -name '*.zip' -print -quit)"
+          test -n "$ZIP"
+          unzip -t "$ZIP"
+          test "$(unzip -p "$ZIP" kernels/miui/dtbo.img | wc -c)" -eq 33554432
+          unzip -p "$ZIP" anykernel.sh | grep -q 'device.name1=psyche'
+          unzip -p "$ZIP" anykernel.sh | grep -q 'flash_dtbo;'
 
       - name: Collect build outputs
         if: always()
