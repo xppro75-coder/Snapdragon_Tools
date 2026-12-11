@@ -47,6 +47,13 @@ jobs:
           grep -q 'qcom,cpufreq-table-1' arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
           grep -q 'qcom,cpufreq-table-2' arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
 
+      - name: Fix inherited LRU_GEN API mismatch
+        run: |
+          cd voyager
+          python3 "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0002-fix-lru-gen-api.py"
+          git diff --check
+          ! grep -Eq 'page_lru_base_type|page_off_lru|trace_mm_lru_insertion\\(page, lru\\)' mm/swap.c
+
       - name: Build psyche MIUI kernel
         run: |
           cd voyager
