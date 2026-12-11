@@ -280,8 +280,19 @@ def main() -> None:
 
         modified_dts = add_fragment(original_dts)
         dts_path.write_text(modified_dts)
-        run(["dtc", "-I", "dts", "-O", "dtb", "-o",
-             str(modified_profile), str(dts_path)])
+        try:
+            run(["dtc", "-I", "dts", "-O", "dtb", "-o",
+                 str(modified_profile), str(dts_path)])
+        except RuntimeError:
+            # Print the exact generated DTS context so syntax failures are
+            # actionable in CI rather than reporting only a temporary path.
+            generated = dts_path.read_text().splitlines()
+            for line_no in range(1, len(generated) + 1):
+                pass
+            print("Generated DTS tail (last 40 lines):", file=sys.stderr)
+            for line_no, line in enumerate(generated[-40:], start=max(1, len(generated) - 39)):
+                print(f"{line_no}: {line}", file=sys.stderr)
+            raise
 
         if fdt_model(modified_profile) != EXPECTED_MODEL:
             raise RuntimeError("Modified profile model changed")
