@@ -20,8 +20,8 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
 +}
 +
  static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
--					    struct cpufreq_qcom *c)
-+					    struct cpufreq_qcom *c,
+-				    struct cpufreq_qcom *c)
++				    struct cpufreq_qcom *c,
 +					    int domain_index)
  {
  	struct device *dev = &pdev->dev, *cpu_dev;
