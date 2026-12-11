@@ -50,7 +50,7 @@ inject = (
     + "\n"
     + indent
     + 'python3 "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0005-harden-psyche-anykernel.py" anykernel/anykernel.sh'
-    + "\\n"
+    + "\n"
     + indent
     + "mkdir -p anykernel/out"
 )
