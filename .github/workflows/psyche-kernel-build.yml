@@ -31,7 +31,11 @@ jobs:
           git fetch --depth=1 origin 3ebb63388f1c84d894a719411b51c131b64c729b
           git checkout --detach 3ebb63388f1c84d894a719411b51c131b64c729b
           git rev-parse HEAD | tee ../kernel-source-commit.txt
-      - name: Apply read-only EPSS LUT instrumentation\n        working-directory: kernel\n        run: |\n          git apply --check ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch\n          git apply ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch\n      - name: Install Proton Clang
+      - name: Apply read-only EPSS LUT instrumentation
+        working-directory: kernel
+        run: |
+          git apply --check ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch
+          git apply ../kernel-patches/0001-qcom-cpufreq-hw-log-raw-epss-lut.patch
         run: |
           mkdir -p "$HOME/proton-clang"
           wget -q https://github.com/kdrag0n/proton-clang/archive/refs/tags/20210522.zip -O /tmp/proton-clang.zip
