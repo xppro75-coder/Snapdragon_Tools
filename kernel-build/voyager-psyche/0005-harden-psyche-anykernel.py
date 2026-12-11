@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Harden the upstream Voyager AnyKernel3 installer for psyche MIUI only.
+
+The existing AnyKernel3 split_boot/flash_boot/flash_dtbo implementation is
+preserved. This changes only device/ROM gating and leaves vendor_boot untouched.
+"""
+from pathlib import Path
+import re
+import sys
+
+if len(sys.argv) != 2:
+    raise SystemExit("usage: harden-psyche-anykernel.py PATH/anykernel.sh")
+
+path = Path(sys.argv[1])
+source = path.read_text()
+
+required = [
+    "do.devicecheck=0",
+    "device.name1=alioth",
+    "block=boot;",
+    "is_slot_device=auto;",
+    "split_boot;",
+    "flash_boot;",
+    "flash_dtbo;",
+]
+for item in required:
+    if item not in source:
+        raise SystemExit(f"Unexpected AnyKernel3 source; missing {item!r}")
+
+source = source.replace("do.devicecheck=0", "do.devicecheck=1", 1)
+source = re.sub(r"(?m)^device\.name\d+=.*\n", "", source)
+source = source.replace(
+    "do.cleanuponabort=0\n",
+    "do.cleanuponabort=0\ndevice.name1=psyche\n",
+    1,
+)
+
+pattern = re.compile(
+    r"(?s)userflavor=.*?\n\n## AnyKernel boot install"
+)
+replacement = '''miui_version="$(file_getprop /system/build.prop "ro.miui.ui.version.name")";
+if [ -z "$miui_version" ]; then
+    miui_version="$(file_getprop /system/system/build.prop "ro.miui.ui.version.name")";
+fi;
+if [ -z "$miui_version" ]; then
+    ui_print "  -> MIUI firmware was not detected. This ZIP is MIUI-only. Aborting...";
+    exit 1;
+fi;
+os="miui"; os_string="MIUI ROM";
+ui_print "  -> $os_string is detected!";
+if [ -f $home/kernels/$os/Image ] && [ -f $home/kernels/$os/dtb ] && [ -f $home/kernels/$os/dtbo.img ]; then
+    mv $home/kernels/$os/Image $home/Image;
+    mv $home/kernels/$os/dtb $home/dtb;
+    mv $home/kernels/$os/dtbo.img $home/dtbo.img;
+else
+    ui_print "  -> There is no complete MIUI kernel payload in this zip! Aborting...";
+    exit 1;
+fi;
+
+## AnyKernel boot install'''
+source, replacements = pattern.subn(replacement, source, count=1)
+if replacements != 1:
+    raise SystemExit(f"Expected one ROM-selection block, replaced {replacements}")
+
+if source.count("device.name1=psyche") != 1:
+    raise SystemExit("psyche device allowlist was not installed exactly once")
+if re.search(r"(?m)^device\.name\d+=(?!psyche$)", source):
+    raise SystemExit("Unexpected device remains in AnyKernel allowlist")
+if "do.devicecheck=1" not in source:
+    raise SystemExit("AnyKernel device check is not enabled")
+if "block=boot;" not in source or "is_slot_device=auto;" not in source:
+    raise SystemExit("Boot partition/slot behavior changed unexpectedly")
+if "split_boot;" not in source or "flash_boot;" not in source or "flash_dtbo;" not in source:
+    raise SystemExit("Original AnyKernel install sequence changed")
+if re.search(r"(?m)^\s*(block=vendor_boot|flash_generic vendor_boot|flash_vendor_boot)", source):
+    raise SystemExit("Unexpected vendor_boot write path found")
+
+path.write_text(source)
+print("AnyKernel3 hardened: device=psyche, ROM=MIUI, boot+DTBO only.")
