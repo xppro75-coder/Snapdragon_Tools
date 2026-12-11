@@ -266,8 +266,22 @@ def main() -> None:
         size = new_entries[i]["size"]
         if rebuilt[begin:begin + size] != original[entry["offset"]:entry["offset"] + entry["size"]]:
             raise RuntimeError(f"Non-psyche DTBO payload {i} changed")
-    if rebuilt[-(EXPECTED_IMAGE_SIZE - total_size):] != original[total_size:]:
-        raise RuntimeError("Partition padding changed unexpectedly")
+    if any(rebuilt[new_total_size:]):
+        raise RuntimeError("Output partition padding is not zero-filled")
+    if any(original[total_size:]):
+        raise RuntimeError("Original partition padding is not zero-filled")
+    # Re-parse the finished image and verify table geometry and metadata.
+    (check_total, _, _, check_count, _, _, _, check_entries, _) = parse_table(rebuilt)
+    if check_total != new_total_size or check_count != count:
+        raise RuntimeError("Rebuilt DT table header failed readback")
+    for i, entry in enumerate(entries):
+        table_off = entries_offset + i * entry_size
+        if rebuilt[table_off + 8:table_off + entry_size] != entry["metadata"]:
+            raise RuntimeError(f"DT table metadata changed for profile {i}")
+        if (check_entries[i]["size"], check_entries[i]["offset"]) != (
+            new_entries[i]["size"], new_entries[i]["offset"]
+        ):
+            raise RuntimeError(f"DT table entry {i} failed readback")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_bytes(rebuilt)
