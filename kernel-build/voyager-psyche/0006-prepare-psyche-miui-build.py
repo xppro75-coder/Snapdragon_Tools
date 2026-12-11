@@ -50,6 +50,9 @@ inject = (
     + "\n"
     + indent
     + 'python3 "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0005-harden-psyche-anykernel.py" anykernel/anykernel.sh'
+    + "\\n"
+    + indent
+    + "mkdir -p anykernel/out"
 )
 source = source[:match.start()] + inject + source[match.end():]
 
@@ -57,6 +60,8 @@ if "DEVICE == lmi || $DEVICE == psyche" not in source:
     raise SystemExit("psyche PREBUILT_DTBO selector was not installed")
 if source.count("0005-harden-psyche-anykernel.py") != 1:
     raise SystemExit("AnyKernel hardening hook was not installed exactly once")
+if source.count("mkdir -p anykernel/out") != 1:
+    raise SystemExit("AnyKernel output directory setup was not installed exactly once")
 
 prebuilt_dir.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(stock_dtbo, prebuilt)
