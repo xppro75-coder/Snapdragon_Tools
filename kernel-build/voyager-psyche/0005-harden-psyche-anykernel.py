@@ -22,12 +22,27 @@ required = [
     "split_boot;",
     "flash_boot;",
     "flash_dtbo;",
+    "split_boot;\n\nflash_boot;\nflash_dtbo;",
 ]
 for item in required:
     if item not in source:
         raise SystemExit(f"Unexpected AnyKernel3 source; missing {item!r}")
 
 source = source.replace("do.devicecheck=0", "do.devicecheck=1", 1)
+source = source.replace(
+    "split_boot;\n\nflash_boot;\nflash_dtbo;",
+    """split_boot;
+if [ -f "$home/dtb" ]; then
+    cp -f "$home/dtb" "$split_img/dtb" || abort "Failed to inject psyche DTB. Aborting...";
+    ui_print "  -> psyche DTB injected into boot image.";
+else
+    abort "Missing psyche DTB payload. Aborting...";
+fi
+
+flash_boot;
+flash_dtbo;""",
+    1,
+)
 source = re.sub(r"(?m)^device\.name\d+=.*\n", "", source)
 source = source.replace(
     "do.cleanuponabort=0\n",
@@ -72,6 +87,8 @@ if "block=boot;" not in source or "is_slot_device=auto;" not in source:
     raise SystemExit("Boot partition/slot behavior changed unexpectedly")
 if "split_boot;" not in source or "flash_boot;" not in source or "flash_dtbo;" not in source:
     raise SystemExit("Original AnyKernel install sequence changed")
+if 'cp -f "$home/dtb" "$split_img/dtb"' not in source:
+    raise SystemExit("DTB replacement after split_boot was not installed")
 if re.search(r"(?m)^\s*(block=vendor_boot|flash_generic vendor_boot|flash_vendor_boot)", source):
     raise SystemExit("Unexpected vendor_boot write path found")
 
