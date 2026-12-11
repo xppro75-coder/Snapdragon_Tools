@@ -187,9 +187,10 @@ def main() -> None:
                 f"DTBO entry {PROFILE_INDEX} is not psyche: {model!r}"
             )
         original_dts = decompile(original_profile, dts_path)
-        original_fragment_count = len(re.findall(
-            r"(?m)^\s*fragment@\d+\s*\{", original_dts
+        original_fragment_names = set(re.findall(
+            r"(?m)^\s*(fragment@\d+)\s*\{", original_dts
         ))
+        original_fragment_count = len(original_fragment_names)
         if original_fragment_count != EXPECTED_FRAGMENTS:
             raise RuntimeError(
                 f"Expected {EXPECTED_FRAGMENTS} original fragments, "
@@ -204,9 +205,12 @@ def main() -> None:
         if fdt_model(modified_profile) != EXPECTED_MODEL:
             raise RuntimeError("Modified profile model changed")
         final_dts = decompile(modified_profile, temp_path / "final.dts")
-        final_fragment_count = len(re.findall(
-            r"(?m)^\s*fragment@\d+\s*\{", final_dts
+        final_fragment_names = set(re.findall(
+            r"(?m)^\s*(fragment@\d+)\s*\{", final_dts
         ))
+        final_fragment_count = len(final_fragment_names)
+        if final_fragment_names != original_fragment_names | {f"fragment@{NEW_FRAGMENT}"}:
+            raise RuntimeError("An original fragment was changed or removed")
         if final_fragment_count != EXPECTED_FRAGMENTS + 1:
             raise RuntimeError(
                 f"Expected {EXPECTED_FRAGMENTS + 1} fragments after patch, "
