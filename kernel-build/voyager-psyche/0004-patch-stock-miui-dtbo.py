@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Add the psyche CPUFreq allowlist fragment to the stock MIUI DTBO profile.
+
+Only profile index 11 (model xiaomi psyche) is modified. The other 28 FDT
+payloads and all original metadata are retained byte-for-byte. The image stays
+32 MiB and keeps its 29-entry Android DT table.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+MAGIC = 0xD7B7AB1E
+EXPECTED_IMAGE_SIZE = 32 * 1024 * 1024
+PROFILE_INDEX = 11
+EXPECTED_MODEL = "Qualcomm Technologies, Inc. xiaomi psyche"
+EXPECTED_FRAGMENTS = 136
+NEW_FRAGMENT = 136
+
+TABLES = {
+    0: [300000, 403200, 518400, 614400, 691200, 787200, 883200, 979200,
+        1075200, 1171200, 1248000, 1344000, 1420800, 1516800, 1612800,
+        1708800, 1804800],
+    1: [710400, 825600, 940800, 1056000, 1171200, 1286400, 1382400,
+        1478400, 1574400, 1670400, 1766400, 1862400, 1958400, 2054400,
+        2150400, 2246400, 2342400, 2419200],
+    2: [844800, 960000, 1075200, 1190400, 1305600, 1401600, 1516800,
+        1632000, 1747200, 1862400, 1977600, 2073600, 2169600, 2265600,
+        2361600, 2457600, 2553600, 2649600, 2745600, 2841600, 3187200],
+}
+
+
+def u32(data: bytes, offset: int) -> int:
+    return struct.unpack_from(">I", data, offset)[0]
+
+
+def put_u32(data: bytearray, offset: int, value: int) -> None:
+    struct.pack_into(">I", data, offset, value)
+
+
+def run(args: list[str]) -> str:
+    result = subprocess.run(args, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE)
+    if result.returncode:
+        raise RuntimeError(
+            f"Command failed ({result.returncode}): {' '.join(args)}\n"
+            f"{result.stdout}\n{result.stderr}"
+        )
+    return result.stdout.strip()
+
+
+def fdt_model(path: Path) -> str:
+    return run(["fdtget", "-t", "s", str(path), "/", "model"])
+
+
+def decompile(path: Path, output: Path) -> str:
+    run(["dtc", "-I", "dtb", "-O", "dts", "-o", str(output), str(path)])
+    return output.read_text()
+
+
+def block_bounds(source: str, node: str) -> tuple[int, int]:
+    match = re.search(rf"(?m)^\s*{re.escape(node)}\s*\{{", source)
+    if not match:
+        raise RuntimeError(f"Missing {node} node in decompiled DTBO")
+    opening = source.find("{", match.start())
+    depth = 0
+    in_string = False
+    escaped = False
+    for pos in range(opening, len(source)):
+        ch = source[pos]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return opening, pos
+    raise RuntimeError(f"Unterminated {node} node")
+
+
+def add_fragment(source: str) -> str:
+    fix_open, fix_close = block_bounds(source, "__fixups__")
+    fix_block = source[fix_open:fix_close]
+    if re.search(r"(?m)^\s*cpufreq_hw\s*=", fix_block):
+        raise RuntimeError("cpufreq_hw fixup already exists; refusing duplicate")
+    fix_indent_match = re.search(r"(?m)^(\s*)__fixups__", source)
+    indent = (fix_indent_match.group(1) if fix_indent_match else "") + "\t"
+    fix_line = f'{indent}cpufreq_hw = "/fragment@{NEW_FRAGMENT}:target:0";\n'
+    source = source[:fix_close] + fix_line + source[fix_close:]
+
+    if re.search(rf"(?m)^\s*fragment@{NEW_FRAGMENT}\s*\{{", source):
+        raise RuntimeError(f"fragment@{NEW_FRAGMENT} already exists")
+
+    rows = []
+    for domain, frequencies in TABLES.items():
+        cells = ", ".join(str(value) for value in frequencies)
+        rows.append(f"\t\t\tqcom,cpufreq-table-{domain} = <{cells}>;")
+    fragment = (
+        f"\n\tfragment@{NEW_FRAGMENT} {{\n"
+        "\t\ttarget = <0xffffffff>;\n"
+        "\t\t__overlay__ {\n"
+        + "\n".join(rows) + "\n"
+        "\t\t};\n"
+        "\t};\n"
+    )
+    root_close = source.rfind("};")
+    if root_close < 0:
+        raise RuntimeError("Could not locate root-node terminator")
+    return source[:root_close] + fragment + source[root_close:]
+
+
+def parse_table(data: bytes):
+    if len(data) != EXPECTED_IMAGE_SIZE:
+        raise RuntimeError(f"Stock DTBO must be 32 MiB, got {len(data)} bytes")
+    if u32(data, 0) != MAGIC:
+        raise RuntimeError("Input is not an Android DT table image")
+    total_size, header_size, entry_size, count, entries_offset, page_size, version = (
+        u32(data, i * 4) for i in range(1, 8)
+    )
+    if (header_size, entry_size, count, entries_offset, page_size) != (32, 32, 29, 32, 4096):
+        raise RuntimeError(
+            "Unexpected stock DTBO table layout: "
+            f"header={header_size}, entry={entry_size}, count={count}, "
+            f"entries={entries_offset}, page={page_size}"
+        )
+    if total_size > len(data) or entries_offset + count * entry_size > total_size:
+        raise RuntimeError("DT table header points outside the image")
+    entries = []
+    for i in range(count):
+        off = entries_offset + i * entry_size
+        entries.append({
+            "size": u32(data, off),
+            "offset": u32(data, off + 4),
+            "metadata": data[off + 8:off + entry_size],
+        })
+    if entries[0]["offset"] != entries_offset + count * entry_size:
+        raise RuntimeError("Unexpected gap before first DTBO payload")
+    for i in range(1, count):
+        prev = entries[i - 1]
+        if entries[i]["offset"] != prev["offset"] + prev["size"]:
+            raise RuntimeError(f"Unexpected DTBO payload gap before entry {i}")
+    last = entries[-1]
+    tail_start = last["offset"] + last["size"]
+    if tail_start > total_size:
+        raise RuntimeError("Last DTBO payload exceeds total_size")
+    if any(data[total_size:]):
+        raise RuntimeError("Unexpected non-zero bytes after dt_table total_size")
+    return (total_size, header_size, entry_size, count, entries_offset,
+            page_size, version, entries, data[tail_start:total_size])
+
+
+def main() -> None:
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: patch-stock-miui-dtbo.py INPUT.emmc.win OUTPUT.img")
+    source_path, output_path = map(Path, sys.argv[1:])
+    original = source_path.read_bytes()
+    (total_size, header_size, entry_size, count, entries_offset, page_size,
+     version, entries, tail) = parse_table(original)
+
+    target = entries[PROFILE_INDEX]
+    start = target["offset"]
+    end = start + target["size"]
+    with tempfile.TemporaryDirectory(prefix="psyche-dtbo-") as temp:
+        temp_path = Path(temp)
+        original_profile = temp_path / "psyche-original.dtbo"
+        dts_path = temp_path / "psyche.dts"
+        modified_profile = temp_path / "psyche-modified.dtbo"
+        original_profile.write_bytes(original[start:end])
+
+        model = fdt_model(original_profile)
+        if model != EXPECTED_MODEL:
+            raise RuntimeError(
+                f"DTBO entry {PROFILE_INDEX} is not psyche: {model!r}"
+            )
+        original_dts = decompile(original_profile, dts_path)
+        original_fragment_count = len(re.findall(
+            r"(?m)^\s*fragment@\d+\s*\{", original_dts
+        ))
+        if original_fragment_count != EXPECTED_FRAGMENTS:
+            raise RuntimeError(
+                f"Expected {EXPECTED_FRAGMENTS} original fragments, "
+                f"found {original_fragment_count}"
+            )
+
+        modified_dts = add_fragment(original_dts)
+        dts_path.write_text(modified_dts)
+        run(["dtc", "-I", "dts", "-O", "dtb", "-o",
+             str(modified_profile), str(dts_path)])
+
+        if fdt_model(modified_profile) != EXPECTED_MODEL:
+            raise RuntimeError("Modified profile model changed")
+        final_dts = decompile(modified_profile, temp_path / "final.dts")
+        final_fragment_count = len(re.findall(
+            r"(?m)^\s*fragment@\d+\s*\{", final_dts
+        ))
+        if final_fragment_count != EXPECTED_FRAGMENTS + 1:
+            raise RuntimeError(
+                f"Expected {EXPECTED_FRAGMENTS + 1} fragments after patch, "
+                f"found {final_fragment_count}"
+            )
+        fixup = run(["fdtget", "-t", "s", str(modified_profile),
+                     "/__fixups__", "cpufreq_hw"])
+        if fixup != f"/fragment@{NEW_FRAGMENT}:target:0":
+            raise RuntimeError(f"Unexpected cpufreq_hw fixup: {fixup!r}")
+        target_cell = run(["fdtget", "-t", "x", str(modified_profile),
+                           f"/fragment@{NEW_FRAGMENT}", "target"])
+        if target_cell.lower() != "ffffffff":
+            raise RuntimeError(f"Unexpected fragment target cell: {target_cell}")
+        for domain, expected in TABLES.items():
+            raw = run(["fdtget", "-t", "x", str(modified_profile),
+                       f"/fragment@{NEW_FRAGMENT}/__overlay__",
+                       f"qcom,cpufreq-table-{domain}"])
+            actual = [int(value, 16) for value in raw.split()]
+            if actual != expected:
+                raise RuntimeError(f"Domain {domain} table readback mismatch")
+
+        new_profile = modified_profile.read_bytes()
+
+    if new_profile == original[start:end]:
+        raise RuntimeError("DTBO profile did not change")
+
+    payloads = [
+        original[e["offset"]:e["offset"] + e["size"]]
+        for e in entries
+    ]
+    payloads[PROFILE_INDEX] = new_profile
+
+    output = bytearray(original[:entries_offset + count * entry_size])
+    cursor = entries_offset + count * entry_size
+    new_entries = []
+    for i, payload in enumerate(payloads):
+        entry_off = entries_offset + i * entry_size
+        put_u32(output, entry_off, len(payload))
+        put_u32(output, entry_off + 4, cursor)
+        output.extend(payload)
+        new_entries.append({"size": len(payload), "offset": cursor})
+        cursor += len(payload)
+    output.extend(tail)
+    new_total_size = len(output)
+    put_u32(output, 4, new_total_size)
+    if new_total_size > EXPECTED_IMAGE_SIZE:
+        raise RuntimeError("Modified DTBO exceeds the 32 MiB partition")
+    output.extend(b"\0" * (EXPECTED_IMAGE_SIZE - len(output)))
+
+    rebuilt = bytes(output)
+    # Full table checks: only the psyche payload changes; all other FDTs and
+    # the original table tail remain byte-identical.
+    for i, entry in enumerate(entries):
+        if i == PROFILE_INDEX:
+            continue
+        begin = new_entries[i]["offset"]
+        size = new_entries[i]["size"]
+        if rebuilt[begin:begin + size] != original[entry["offset"]:entry["offset"] + entry["size"]]:
+            raise RuntimeError(f"Non-psyche DTBO payload {i} changed")
+    if rebuilt[-(EXPECTED_IMAGE_SIZE - total_size):] != original[total_size:]:
+        raise RuntimeError("Partition padding changed unexpectedly")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(rebuilt)
+    print(f"DTBO input SHA256: {hashlib.sha256(original).hexdigest()}")
+    print(f"DTBO output SHA256: {hashlib.sha256(rebuilt).hexdigest()}")
+    print(f"Profiles preserved: {count}")
+    print(f"Modified profile: {PROFILE_INDEX} ({EXPECTED_MODEL})")
+    print(f"Original fragments retained: {EXPECTED_FRAGMENTS}")
+    print(f"New fragment: fragment@{NEW_FRAGMENT}")
+    print("CPUFreq OPP counts: LITTLE=17 GOLD=18 PRIME=21")
+    print(f"Original table total_size: {total_size}")
+    print(f"Modified table total_size: {new_total_size}")
+    print(f"Image size: {len(rebuilt)} bytes")
+
+
+if __name__ == "__main__":
+    main()
