@@ -51,7 +51,7 @@ sub("""\t\tbool active = PageActive(page);
 """\t\tdel_page_from_lru_list(page, lruvec);""")
 sub("\t\tadd_page_to_lru_list(page, lruvec, LRU_INACTIVE_FILE);",
     "\t\tadd_page_to_lru_list(page, lruvec);")
-sub("\t\t\tadd_page_to_lru_list(page_tail, lruvec, page_lru(page_tail));",
+sub("\t\tadd_page_to_lru_list(page_tail, lruvec, page_lru(page_tail));",
     "\t\t\tadd_page_to_lru_list(page_tail, lruvec);")
 
 sub("""\tenum lru_list lru;
