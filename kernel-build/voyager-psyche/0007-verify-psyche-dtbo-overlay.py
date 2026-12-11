@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the patched stock psyche DTBO profile applies to Voyager's boot DTB."""
+"""Verify the patched stock psyche DTBO profile applies to all Voyager Kona bases."""
 from pathlib import Path
 import struct
 import subprocess
@@ -10,6 +10,11 @@ DT_TABLE_MAGIC = 0xD7B7AB1E
 FDT_MAGIC = b"\xd0\x0d\xfe\xed"
 PROFILE_INDEX = 11
 EXPECTED_MODEL = "Qualcomm Technologies, Inc. xiaomi psyche"
+EXPECTED_BASE_MODELS = {
+    "Qualcomm Technologies, Inc. kona v1 SoC",
+    "Qualcomm Technologies, Inc. kona v2 SoC",
+    "Qualcomm Technologies, Inc. kona v2.1 SoC",
+}
 EXPECTED_TABLES = {
     0: [300000, 403200, 518400, 614400, 691200, 787200, 883200, 979200,
         1075200, 1171200, 1248000, 1344000, 1420800, 1516800, 1612800,
@@ -21,6 +26,11 @@ EXPECTED_TABLES = {
         1632000, 1747200, 1862400, 1977600, 2073600, 2169600, 2265600,
         2361600, 2457600, 2553600, 2649600, 2745600, 2841600, 3187200],
 }
+EXPECTED_REG = [
+    0x18591000, 0x1000,
+    0x18592000, 0x1000,
+    0x18593000, 0x1000,
+]
 
 
 def u32(data: bytes, offset: int) -> int:
@@ -54,12 +64,19 @@ def extract_psyche_overlay(dtbo_path: Path, output: Path) -> None:
     model = run(["fdtget", "-t", "s", str(output), "/", "model"])
     if model != EXPECTED_MODEL:
         raise RuntimeError(f"DTBO entry {PROFILE_INDEX} is not psyche: {model!r}")
+    compatible = run(["fdtget", "-t", "s", str(output), "/", "compatible"])
+    if "qcom,kona" not in compatible.split():
+        raise RuntimeError(f"Unexpected psyche DTBO compatible: {compatible!r}")
+    board_id = run(["fdtget", "-t", "x", str(output), "/", "qcom,board-id"])
+    if [int(value, 16) for value in board_id.split()] != [0x30, 0]:
+        raise RuntimeError(f"Unexpected psyche DTBO board-id: {board_id}")
 
 
-def extract_psyche_base_dtb(dtb_path: Path, output: Path) -> int:
+def extract_base_dtbs(dtb_path: Path, workdir: Path) -> dict[str, Path]:
     data = dtb_path.read_bytes()
+    found: dict[str, Path] = {}
     pos = 0
-    matches = []
+    index = 0
     while True:
         pos = data.find(FDT_MAGIC, pos)
         if pos < 0:
@@ -70,7 +87,8 @@ def extract_psyche_base_dtb(dtb_path: Path, output: Path) -> int:
         if size < 40 or pos + size > len(data):
             pos += 4
             continue
-        candidate = output.parent / f"candidate-{len(matches)}.dtb"
+        candidate = workdir / f"base-candidate-{index}.dtb"
+        index += 1
         candidate.write_bytes(data[pos:pos + size])
         try:
             model = run(["fdtget", "-t", "s", str(candidate), "/", "model"])
@@ -78,18 +96,47 @@ def extract_psyche_base_dtb(dtb_path: Path, output: Path) -> int:
             candidate.unlink(missing_ok=True)
             pos += size
             continue
-        if model == EXPECTED_MODEL:
-            matches.append((pos, candidate))
+        if model in EXPECTED_BASE_MODELS:
+            if model in found:
+                raise RuntimeError(f"Duplicate base DTB model in collection: {model}")
+            found[model] = candidate
         else:
             candidate.unlink(missing_ok=True)
         pos += size
-    if len(matches) != 1:
-        raise RuntimeError(
-            f"Expected exactly one psyche base DTB in collection, found {len(matches)}"
-        )
-    offset, candidate = matches[0]
-    candidate.replace(output)
-    return offset
+
+    missing = EXPECTED_BASE_MODELS - set(found)
+    if missing:
+        raise RuntimeError(f"Missing required Voyager base DTBs: {sorted(missing)}")
+    return found
+
+
+def verify_one_base(model: str, base: Path, overlay: Path, workdir: Path) -> None:
+    compatible = run(["fdtget", "-t", "s", str(base), "/", "compatible"])
+    if "qcom,kona" not in compatible.split():
+        raise RuntimeError(f"{model}: base DTB is not compatible with Kona")
+
+    symbol_path = run(["fdtget", "-t", "s", str(base),
+                       "/__symbols__", "cpufreq_hw"])
+    cpu_compatible = run(["fdtget", "-t", "s", str(base),
+                          symbol_path, "compatible"])
+    if "qcom,cpufreq-hw-epss" not in cpu_compatible.split():
+        raise RuntimeError(f"{model}: unexpected CPUFreq HW compatible {cpu_compatible!r}")
+
+    reg = run(["fdtget", "-t", "x", str(base), symbol_path, "reg"])
+    if [int(value, 16) for value in reg.split()] != EXPECTED_REG:
+        raise RuntimeError(f"{model}: unexpected EPSS register windows: {reg}")
+
+    merged = workdir / (model.replace(" ", "_").replace(".", "_") + "-merged.dtb")
+    run(["fdtoverlay", "-i", str(base), "-o", str(merged), str(overlay)])
+    merged_symbol = run(["fdtget", "-t", "s", str(merged),
+                         "/__symbols__", "cpufreq_hw"])
+    for domain, expected in EXPECTED_TABLES.items():
+        raw = run(["fdtget", "-t", "x", str(merged), merged_symbol,
+                   f"qcom,cpufreq-table-{domain}"])
+        actual = [int(value, 16) for value in raw.split()]
+        if actual != expected:
+            raise RuntimeError(f"{model}: applied domain {domain} table mismatch")
+    print(f"Applied and verified stock psyche overlay on {model} ({symbol_path}).")
 
 
 def main() -> None:
@@ -105,46 +152,13 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="psyche-overlay-verify-", dir=workdir) as temp:
         temp_path = Path(temp)
         overlay = temp_path / "stock-psyche.dtbo"
-        base = temp_path / "voyager-psyche.dtb"
-        merged = temp_path / "merged-psyche.dtb"
-
         extract_psyche_overlay(dtbo_image, overlay)
-        base_offset = extract_psyche_base_dtb(dtb_collection, base)
-        model = run(["fdtget", "-t", "s", str(base), "/", "model"])
-        symbol_path = run(["fdtget", "-t", "s", str(base), "/__symbols__", "cpufreq_hw"])
-        compatible = run(["fdtget", "-t", "s", str(base), symbol_path, "compatible"])
-        if "qcom,cpufreq-hw-epss" not in compatible:
-            raise RuntimeError(f"Unexpected CPUFreq HW compatible: {compatible!r}")
+        bases = extract_base_dtbs(dtb_collection, temp_path)
+        for model in sorted(EXPECTED_BASE_MODELS):
+            verify_one_base(model, bases[model], overlay, temp_path)
 
-        run(["fdtoverlay", "-i", str(base), "-o", str(merged), str(overlay)])
-        merged_symbol_path = run([
-            "fdtget", "-t", "s", str(merged), "/__symbols__", "cpufreq_hw"
-        ])
-        for domain, expected in EXPECTED_TABLES.items():
-            raw = run([
-                "fdtget", "-t", "x", str(merged), merged_symbol_path,
-                f"qcom,cpufreq-table-{domain}"
-            ])
-            actual = [int(value, 16) for value in raw.split()]
-            if actual != expected:
-                raise RuntimeError(f"Applied DTBO domain {domain} table mismatch")
-
-        reg = run(["fdtget", "-t", "x", str(merged), merged_symbol_path, "reg"])
-        reg_cells = [int(value, 16) for value in reg.split()]
-        expected_reg = [
-            0x18591000, 0x1000,
-            0x18592000, 0x1000,
-            0x18593000, 0x1000,
-        ]
-        if reg_cells != expected_reg:
-            raise RuntimeError(f"Unexpected EPSS register windows: {reg}")
-
-        print(f"Voyager base DTB model: {model}")
-        print(f"Base DTB collection offset: {base_offset}")
-        print(f"CPUFreq HW node: {merged_symbol_path}")
-        print("Stock MIUI psyche DTBO overlay applied successfully.")
-        print("Verified EPSS domains: 0x18591000 / 0x18592000 / 0x18593000")
-        print("Verified CPUFreq allowlists: LITTLE=17, GOLD=18, PRIME=21")
+    print("Stock MIUI psyche DTBO overlay applies to all three Voyager Kona base DTBs.")
+    print("Verified CPUFreq allowlists: LITTLE=17, GOLD=18, PRIME=21.")
 
 
 if __name__ == "__main__":
