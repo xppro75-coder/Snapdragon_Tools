@@ -66,7 +66,7 @@ jobs:
       - name: Prepare stock MIUI DTBO and psyche-only installer
         run: |
           python3 -m py_compile kernel-build/voyager-psyche/0004-patch-stock-miui-dtbo.py kernel-build/voyager-psyche/0005-harden-psyche-anykernel.py kernel-build/voyager-psyche/0006-prepare-psyche-miui-build.py kernel-build/voyager-psyche/0007-verify-psyche-dtbo-overlay.py
-          curl -fL --retry 3 --retry-delay 2 https://raw.githubusercontent.com/xppro75-coder/Snapdragon_Tools/main/Project_Snapdragon_Tools/MI12X/dtbo.emmc.win -o "$RUNNER_TEMP/stock-dtbo.emmc.win"
+          curl -fL --retry 3 --retry-delay 2 https://raw.githubusercontent.com/xppro75-coder/Snapdragon_Tools/d511d981e8e797adf93b5afe10366ccae18f32b2/Project_Snapdragon_Tools/MI12X/dtbo.emmc.win -o "$RUNNER_TEMP/stock-dtbo.emmc.win"
           python3 kernel-build/voyager-psyche/0004-patch-stock-miui-dtbo.py "$RUNNER_TEMP/stock-dtbo.emmc.win" "$RUNNER_TEMP/stock-dtbo.modified.img" | tee "$RUNNER_TEMP/stock-dtbo-manifest.txt"
           python3 kernel-build/voyager-psyche/0006-prepare-psyche-miui-build.py "$GITHUB_WORKSPACE/voyager" "$RUNNER_TEMP/stock-dtbo.modified.img" "$GITHUB_WORKSPACE"
           test "$(stat -c%s voyager/build_config/prebuilts/dtbo.img)" -eq 33554432
