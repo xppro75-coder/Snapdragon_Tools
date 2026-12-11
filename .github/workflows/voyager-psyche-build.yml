@@ -90,6 +90,7 @@ jobs:
           unzip -t "$ZIP"
           test "$(unzip -p "$ZIP" kernels/miui/dtbo.img | wc -c)" -eq 33554432
           unzip -p "$ZIP" anykernel.sh | grep -q 'device.name1=psyche'
+          unzip -p "$ZIP" anykernel.sh | grep -q 'cp -f "$home/dtb" "$split_img/dtb"'
           unzip -p "$ZIP" anykernel.sh | grep -q 'flash_dtbo;'
 
       - name: Collect build outputs
