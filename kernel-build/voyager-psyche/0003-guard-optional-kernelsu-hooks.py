@@ -6,7 +6,11 @@ Only declarations and calls are guarded; the CONFIG_KSU-enabled path is unchange
 """
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+# The workflow invokes this script after changing into the cloned Voyager tree.
+# Resolve paths from that working directory, not from the recipe repository.
+ROOT = Path.cwd()
+if not (ROOT / "fs/open.c").is_file() or not (ROOT / ".git").exists():
+    raise SystemExit(f"Expected to run from the Voyager source root, got: {ROOT}")
 
 CHANGES = {
     "fs/open.c": [
