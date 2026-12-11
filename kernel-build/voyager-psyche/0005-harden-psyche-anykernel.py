@@ -59,6 +59,9 @@ if [ -z "$miui_version" ]; then
     miui_version="$(file_getprop /system/system/build.prop "ro.miui.ui.version.name")";
 fi;
 if [ -z "$miui_version" ]; then
+    miui_version="$(file_getprop /system_root/system/build.prop "ro.miui.ui.version.name")";
+fi;
+if [ -z "$miui_version" ]; then
     ui_print "  -> MIUI firmware was not detected. This ZIP is MIUI-only. Aborting...";
     exit 1;
 fi;
