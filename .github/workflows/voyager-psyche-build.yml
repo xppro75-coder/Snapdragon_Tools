@@ -1,0 +1,80 @@
+name: Voyager psyche MIUI kernel build
+
+on:
+  push:
+    branches:
+      - build/voyager-psyche-cpufreq
+    paths:
+      - "kernel-build/voyager-psyche/**"
+      - ".github/workflows/voyager-psyche-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voyager-psyche-miui-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+        with:
+          ref: build/voyager-psyche-cpufreq
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache clang-14 device-tree-compiler flex gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi libelf-dev libncurses-dev libssl-dev lld-14 python3 rsync zip
+
+      - name: Fetch pinned Voyager source
+        run: |
+          git clone --depth=1 --branch staging https://github.com/logic10492/Kernel_Xiaomi_sm8250_S.git voyager
+          cd voyager
+          test "$(git rev-parse HEAD)" = "89ed53f357747e364f3e5018259b108971ddfdd3"
+
+      - name: Apply and validate psyche CPUFreq patch
+        run: |
+          cd voyager
+          git apply --check "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0001-psyche-full-stock-cpufreq-allowlist.patch"
+          git apply "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0001-psyche-full-stock-cpufreq-allowlist.patch"
+          git diff --check
+          grep -q 'qcom,cpufreq-table-0' arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
+          grep -q 'qcom,cpufreq-table-1' arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
+          grep -q 'qcom,cpufreq-table-2' arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
+
+      - name: Build psyche MIUI kernel
+        run: |
+          cd voyager
+          sed -i 's#^CLANG_PATH=.*#CLANG_PATH=/usr/lib/llvm-14#' build_config/build.args.MIUI
+          export KEBABS=2
+          bash build-kernel.sh psyche miui 2>&1 | tee "$GITHUB_WORKSPACE/voyager-build.log"
+          test -s anykernel/kernels/miui/Image
+          test -s anykernel/kernels/miui/dtb
+          test -s anykernel/kernels/miui/dtbo.img
+          test -s anykernel/out/*.zip
+
+      - name: Collect build outputs
+        if: always()
+        run: |
+          mkdir -p build-artifacts
+          cp voyager-build.log build-artifacts/ 2>/dev/null || true
+          cp voyager/out/.config build-artifacts/psyche-miui.config 2>/dev/null || true
+          cp voyager/anykernel/out/*.zip build-artifacts/ 2>/dev/null || true
+          cp voyager/anykernel/kernels/miui/Image build-artifacts/ 2>/dev/null || true
+          cp voyager/anykernel/kernels/miui/dtb build-artifacts/ 2>/dev/null || true
+          cp voyager/anykernel/kernels/miui/dtbo.img build-artifacts/ 2>/dev/null || true
+          if [ -f build-artifacts/Image ]; then sha256sum build-artifacts/Image > build-artifacts/SHA256SUMS.txt; fi
+
+      - name: Upload kernel build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Voyager-psyche-MIUI-CPUFreq-${{ github.run_number }}
+          path: build-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
