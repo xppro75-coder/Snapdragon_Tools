@@ -165,8 +165,8 @@ def parse_table(data: bytes):
         )
 
     # This backup is a complete AVB-wrapped DTBO partition. Preserve the
-    # original vbmeta block and footer offsets; only the footer's
-    # original_image_size is updated when the DT table grows.
+    # vbmeta/footer offsets and recompute the unsigned dtbo SHA-256 descriptor
+    # plus both image-size fields when the DT table grows.
     footer_offset = len(data) - 64
     if data[footer_offset:footer_offset + 4] != b"AVBf":
         raise RuntimeError("Missing AVB footer at the end of stock DTBO partition")
@@ -366,8 +366,8 @@ def main() -> None:
         size = new_entries[i]["size"]
         if rebuilt[begin:begin + size] != original[entry["offset"]:entry["offset"] + entry["size"]]:
             raise RuntimeError(f"Non-psyche DTBO payload {i} changed")
-    # Preserve the AVB vbmeta block and footer geometry. The stock vbmeta uses
-    # algorithm NONE (no hash/signature), so its block remains byte-identical.
+    # Preserve AVB geometry and all vbmeta fields except the hash descriptor's
+    # image_size/digest; the stock vbmeta uses algorithm NONE (no signature).
     if rebuilt[vbmeta_offset:hash_desc_start + 16] != original[vbmeta_offset:hash_desc_start + 16]:
         raise RuntimeError("AVB vbmeta header/hash descriptor header changed unexpectedly")
     if rebuilt[hash_desc_start + 24:digest_offset] != original[hash_desc_start + 24:digest_offset]:
