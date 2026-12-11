@@ -161,7 +161,7 @@ diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw
 diff --git a/arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts b/arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
 --- a/arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
 +++ b/arch/arm64/boot/dts/vendor/qcom/psyche-sm8250-overlay.dts
-@@ -14,3 +14,27 @@
+@@ -13,3 +13,27 @@
  	compatible = "qcom,kona-mtp", "qcom,kona", "qcom,mtp";
  	qcom,board-id = <48 0>;
  };
