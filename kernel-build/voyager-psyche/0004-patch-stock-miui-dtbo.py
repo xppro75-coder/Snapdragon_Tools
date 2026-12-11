@@ -211,7 +211,7 @@ def parse_table(data: bytes):
         raise RuntimeError("Unexpected AVB hash descriptor size")
     if u64(data, desc_start + 16) != total_size:
         raise RuntimeError("AVB hash descriptor image_size does not match DT table")
-    hash_algorithm = data[desc_start + 24:desc_start + 56].split(b"\\0", 1)[0]
+    hash_algorithm = data[desc_start + 24:desc_start + 56].split(b"\0", 1)[0]
     part_len, salt_len, digest_len, descriptor_flags = struct.unpack_from(
         ">4I", data, desc_start + 56
     )
