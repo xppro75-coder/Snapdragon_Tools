@@ -54,6 +54,16 @@ jobs:
           git diff --check
           ! grep -Eq 'page_lru_base_type|page_off_lru|trace_mm_lru_insertion\\(page, lru\\)' mm/swap.c
 
+      - name: Guard optional KernelSU hooks for no-KSU build
+        run: |
+          cd voyager
+          git apply --check "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0003-guard-optional-kernelsu-hooks.patch"
+          git apply "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0003-guard-optional-kernelsu-hooks.patch"
+          git diff --check
+          for f in fs/open.c fs/read_write.c fs/stat.c fs/exec.c; do
+            grep -q '#ifdef CONFIG_KSU' "$f"
+          done
+
       - name: Build psyche MIUI kernel
         run: |
           cd voyager
