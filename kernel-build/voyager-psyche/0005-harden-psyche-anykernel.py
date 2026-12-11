@@ -2,7 +2,8 @@
 """Harden the upstream Voyager AnyKernel3 installer for psyche MIUI only.
 
 The existing AnyKernel3 split_boot/flash_boot/flash_dtbo implementation is
-preserved. This changes only device/ROM gating and leaves vendor_boot untouched.
+preserved, with the psyche DTB explicitly injected after split_boot. Device and
+ROM checks are restricted to psyche MIUI; vendor_boot remains untouched.
 """
 from pathlib import Path
 import re
