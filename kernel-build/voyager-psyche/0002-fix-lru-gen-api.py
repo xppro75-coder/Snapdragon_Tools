@@ -52,7 +52,7 @@ sub("""\t\tbool active = PageActive(page);
 sub("\t\tadd_page_to_lru_list(page, lruvec, LRU_INACTIVE_FILE);",
     "\t\tadd_page_to_lru_list(page, lruvec);")
 sub("\t\tadd_page_to_lru_list(page_tail, lruvec, page_lru(page_tail));",
-    "\t\t\tadd_page_to_lru_list(page_tail, lruvec);")
+    "\t\tadd_page_to_lru_list(page_tail, lruvec);")
 
 sub("""\tenum lru_list lru;
 \tint was_unevictable = TestClearPageUnevictable(page);""",
@@ -67,8 +67,6 @@ sub("""\t} else {
 \t\tClearPageActive(page);""",
 """\t} else {
 \t\tClearPageActive(page);""")
-sub("\tadd_page_to_lru_list(page, lruvec, lru);",
-    "\tadd_page_to_lru_list(page, lruvec);")
 sub("\ttrace_mm_lru_insertion(page, lru);",
     "\ttrace_mm_lru_insertion(page);")
 
