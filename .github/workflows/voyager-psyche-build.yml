@@ -52,7 +52,7 @@ jobs:
           cd voyager
           python3 "$GITHUB_WORKSPACE/kernel-build/voyager-psyche/0002-fix-lru-gen-api.py"
           git diff --check
-          ! grep -Eq 'page_lru_base_type|page_off_lru|trace_mm_lru_insertion\\(page, lru\\)' mm/swap.c
+          ! grep -Eq 'page_lru_base_type|page_off_lru|trace_mm_lru_insertion\(page, lru\)' mm/swap.c
 
       - name: Guard optional KernelSU hooks for no-KSU build
         run: |
@@ -82,29 +82,7 @@ jobs:
           test -s anykernel/kernels/miui/dtbo.img
           test "$(stat -c%s anykernel/kernels/miui/dtbo.img)" -eq 33554432
           grep -q 'do.devicecheck=1' anykernel/anykernel.sh
-          grep -q '^device.name1=psyche
-      - name: Collect build outputs
-        if: always()
-        run: |
-          mkdir -p build-artifacts
-          cp voyager-build.log build-artifacts/ 2>/dev/null || true
-          cp voyager/out/.config build-artifacts/psyche-miui.config 2>/dev/null || true
-          cp voyager/anykernel/out/*.zip build-artifacts/ 2>/dev/null || true
-          cp voyager/anykernel/kernels/miui/Image build-artifacts/ 2>/dev/null || true
-          cp voyager/anykernel/kernels/miui/dtb build-artifacts/ 2>/dev/null || true
-          cp voyager/anykernel/kernels/miui/dtbo.img build-artifacts/ 2>/dev/null || true
-          cp "$RUNNER_TEMP/stock-dtbo-manifest.txt" build-artifacts/ 2>/dev/null || true
-          if [ -f build-artifacts/Image ]; then (cd build-artifacts && sha256sum Image dtb dtbo.img *.zip > SHA256SUMS.txt); fi
-
-      - name: Upload kernel build artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Voyager-psyche-MIUI-CPUFreq-${{ github.run_number }}
-          path: build-artifacts/
-          if-no-files-found: warn
-          retention-days: 14
- anykernel/anykernel.sh
+          grep -q '^device.name1=psyche' anykernel/anykernel.sh
           ! grep -Eq '^device.name[2-9]=' anykernel/anykernel.sh
           grep -q 'ro.miui.ui.version.name' anykernel/anykernel.sh
           ZIP="$(find anykernel/out -maxdepth 1 -type f -name '*.zip' -print -quit)"
@@ -124,7 +102,8 @@ jobs:
           cp voyager/anykernel/kernels/miui/Image build-artifacts/ 2>/dev/null || true
           cp voyager/anykernel/kernels/miui/dtb build-artifacts/ 2>/dev/null || true
           cp voyager/anykernel/kernels/miui/dtbo.img build-artifacts/ 2>/dev/null || true
-          if [ -f build-artifacts/Image ]; then sha256sum build-artifacts/Image > build-artifacts/SHA256SUMS.txt; fi
+          cp "$RUNNER_TEMP/stock-dtbo-manifest.txt" build-artifacts/ 2>/dev/null || true
+          (cd build-artifacts && for f in Image dtb dtbo.img *.zip; do [ -f "$f" ] && sha256sum "$f"; done) > build-artifacts/SHA256SUMS.txt
 
       - name: Upload kernel build artifacts
         if: always()
