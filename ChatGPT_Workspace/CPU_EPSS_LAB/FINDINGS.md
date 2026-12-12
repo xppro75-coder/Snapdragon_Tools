@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-06  
 Target: Xiaomi Mi 12X / `psyche` / SM8250 / Snapdragon 870  
-Kernel baseline: `liyafe1997/kernel_xiaomi_sm8250_mod` at `262e587588a28c250c8bb4cc11256840d3c67d8c`
+Kernel baseline: archived Mi 12X EPSS diagnostic capture; not an active kernel source or build target.
 
 ## 1. What the device tree actually provides
 

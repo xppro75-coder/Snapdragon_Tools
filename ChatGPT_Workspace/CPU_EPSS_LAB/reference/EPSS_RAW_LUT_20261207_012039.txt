@@ -1,0 +1,138 @@
+========================================
+QUALCOMM EPSS RAW LUT DUMP
+Device: Xiaomi Mi 12X (psyche)
+Date: Mon Dec  7 01:20:48 MSK 2026
+========================================
+
+===== LITTLE / DOMAIN 0 =====
+domain=0 cpu=0 rows=40
+row=00 freq_raw=0x0004000f volt_raw=0x00000238
+row=01 freq_raw=0x40040015 volt_raw=0x00010238
+row=02 freq_raw=0x4004001b volt_raw=0x00020238
+row=03 freq_raw=0x40040020 volt_raw=0x00030238
+row=04 freq_raw=0x40040024 volt_raw=0x00040238
+row=05 freq_raw=0x40040029 volt_raw=0x00050248
+row=06 freq_raw=0x4004002e volt_raw=0x00060250
+row=07 freq_raw=0x40040033 volt_raw=0x00070258
+row=08 freq_raw=0x40040038 volt_raw=0x00080268
+row=09 freq_raw=0x4004003d volt_raw=0x00090274
+row=10 freq_raw=0x40040041 volt_raw=0x000a0280
+row=11 freq_raw=0x40040046 volt_raw=0x000b028c
+row=12 freq_raw=0x4004004a volt_raw=0x000c0298
+row=13 freq_raw=0x4004004f volt_raw=0x000d02a8
+row=14 freq_raw=0x40040054 volt_raw=0x000e02c0
+row=15 freq_raw=0x40040059 volt_raw=0x000f02dc
+row=16 freq_raw=0x4004005e volt_raw=0x001002f8
+row=17 freq_raw=0x4004005e volt_raw=0x001002f8
+row=18 freq_raw=0x4004005e volt_raw=0x001002f8
+row=19 freq_raw=0x4004005e volt_raw=0x001002f8
+row=20 freq_raw=0x4004005e volt_raw=0x001002f8
+row=21 freq_raw=0x4004005e volt_raw=0x001002f8
+row=22 freq_raw=0x4004005e volt_raw=0x001002f8
+row=23 freq_raw=0x4004005e volt_raw=0x001002f8
+row=24 freq_raw=0x4004005e volt_raw=0x001002f8
+row=25 freq_raw=0x4004005e volt_raw=0x001002f8
+row=26 freq_raw=0x4004005e volt_raw=0x001002f8
+row=27 freq_raw=0x4004005e volt_raw=0x001002f8
+row=28 freq_raw=0x4004005e volt_raw=0x001002f8
+row=29 freq_raw=0x4004005e volt_raw=0x001002f8
+row=30 freq_raw=0x4004005e volt_raw=0x001002f8
+row=31 freq_raw=0x4004005e volt_raw=0x001002f8
+row=32 freq_raw=0x4004005e volt_raw=0x001002f8
+row=33 freq_raw=0x4004005e volt_raw=0x001002f8
+row=34 freq_raw=0x4004005e volt_raw=0x001002f8
+row=35 freq_raw=0x4004005e volt_raw=0x001002f8
+row=36 freq_raw=0x4004005e volt_raw=0x001002f8
+row=37 freq_raw=0x4004005e volt_raw=0x001002f8
+row=38 freq_raw=0x4004005e volt_raw=0x001002f8
+row=39 freq_raw=0x4004005e volt_raw=0x001002f8
+
+===== GOLD / DOMAIN 1 =====
+domain=1 cpu=4 rows=40
+row=00 freq_raw=0x40040025 volt_raw=0x0000024c
+row=01 freq_raw=0x4004002b volt_raw=0x00010264
+row=02 freq_raw=0x40040031 volt_raw=0x00020278
+row=03 freq_raw=0x40040037 volt_raw=0x0003028c
+row=04 freq_raw=0x4004003d volt_raw=0x000402a0
+row=05 freq_raw=0x40040043 volt_raw=0x000502b0
+row=06 freq_raw=0x40040048 volt_raw=0x000602bc
+row=07 freq_raw=0x4004004d volt_raw=0x000702d0
+row=08 freq_raw=0x40040052 volt_raw=0x000802e0
+row=09 freq_raw=0x40040057 volt_raw=0x000902f0
+row=10 freq_raw=0x4004005c volt_raw=0x000a0304
+row=11 freq_raw=0x40040061 volt_raw=0x000b0320
+row=12 freq_raw=0x40040066 volt_raw=0x000c032c
+row=13 freq_raw=0x4004006b volt_raw=0x000d0344
+row=14 freq_raw=0x40040070 volt_raw=0x000e0354
+row=15 freq_raw=0x40040075 volt_raw=0x000f036c
+row=16 freq_raw=0x4004007a volt_raw=0x0010037c
+row=17 freq_raw=0x4004007e volt_raw=0x00110390
+row=18 freq_raw=0x4004007e volt_raw=0x00110390
+row=19 freq_raw=0x4004007e volt_raw=0x00110390
+row=20 freq_raw=0x4004007e volt_raw=0x00110390
+row=21 freq_raw=0x4004007e volt_raw=0x00110390
+row=22 freq_raw=0x4004007e volt_raw=0x00110390
+row=23 freq_raw=0x4004007e volt_raw=0x00110390
+row=24 freq_raw=0x4004007e volt_raw=0x00110390
+row=25 freq_raw=0x4004007e volt_raw=0x00110390
+row=26 freq_raw=0x4004007e volt_raw=0x00110390
+row=27 freq_raw=0x4004007e volt_raw=0x00110390
+row=28 freq_raw=0x4004007e volt_raw=0x00110390
+row=29 freq_raw=0x4004007e volt_raw=0x00110390
+row=30 freq_raw=0x4004007e volt_raw=0x00110390
+row=31 freq_raw=0x4004007e volt_raw=0x00110390
+row=32 freq_raw=0x4004007e volt_raw=0x00110390
+row=33 freq_raw=0x4004007e volt_raw=0x00110390
+row=34 freq_raw=0x4004007e volt_raw=0x00110390
+row=35 freq_raw=0x4004007e volt_raw=0x00110390
+row=36 freq_raw=0x4004007e volt_raw=0x00110390
+row=37 freq_raw=0x4004007e volt_raw=0x00110390
+row=38 freq_raw=0x4004007e volt_raw=0x00110390
+row=39 freq_raw=0x4004007e volt_raw=0x00110390
+
+===== PRIME / DOMAIN 2 =====
+domain=2 cpu=7 rows=40
+row=00 freq_raw=0x4004002c volt_raw=0x00000240
+row=01 freq_raw=0x40040032 volt_raw=0x00010254
+row=02 freq_raw=0x40040038 volt_raw=0x00020260
+row=03 freq_raw=0x4004003e volt_raw=0x00030270
+row=04 freq_raw=0x40040044 volt_raw=0x0004027c
+row=05 freq_raw=0x40040049 volt_raw=0x0005028c
+row=06 freq_raw=0x4004004f volt_raw=0x000602a0
+row=07 freq_raw=0x40040055 volt_raw=0x000702b0
+row=08 freq_raw=0x4004005b volt_raw=0x000802c4
+row=09 freq_raw=0x40040061 volt_raw=0x000902d8
+row=10 freq_raw=0x40040067 volt_raw=0x000a02ec
+row=11 freq_raw=0x4004006c volt_raw=0x000b02fc
+row=12 freq_raw=0x40040071 volt_raw=0x000c0320
+row=13 freq_raw=0x40040076 volt_raw=0x000d0328
+row=14 freq_raw=0x4004007b volt_raw=0x000e033c
+row=15 freq_raw=0x40040080 volt_raw=0x000f0350
+row=16 freq_raw=0x40040085 volt_raw=0x00100368
+row=17 freq_raw=0x4004008a volt_raw=0x00110380
+row=18 freq_raw=0x4004008f volt_raw=0x00120394
+row=19 freq_raw=0x40040094 volt_raw=0x001303ac
+row=20 freq_raw=0x400300a6 volt_raw=0x00140400
+row=21 freq_raw=0x400400a6 volt_raw=0x00150400
+row=22 freq_raw=0x400400a6 volt_raw=0x00150400
+row=23 freq_raw=0x400400a6 volt_raw=0x00150400
+row=24 freq_raw=0x400400a6 volt_raw=0x00150400
+row=25 freq_raw=0x400400a6 volt_raw=0x00150400
+row=26 freq_raw=0x400400a6 volt_raw=0x00150400
+row=27 freq_raw=0x400400a6 volt_raw=0x00150400
+row=28 freq_raw=0x400400a6 volt_raw=0x00150400
+row=29 freq_raw=0x400400a6 volt_raw=0x00150400
+row=30 freq_raw=0x400400a6 volt_raw=0x00150400
+row=31 freq_raw=0x400400a6 volt_raw=0x00150400
+row=32 freq_raw=0x400400a6 volt_raw=0x00150400
+row=33 freq_raw=0x400400a6 volt_raw=0x00150400
+row=34 freq_raw=0x400400a6 volt_raw=0x00150400
+row=35 freq_raw=0x400400a6 volt_raw=0x00150400
+row=36 freq_raw=0x400400a6 volt_raw=0x00150400
+row=37 freq_raw=0x400400a6 volt_raw=0x00150400
+row=38 freq_raw=0x400400a6 volt_raw=0x00150400
+row=39 freq_raw=0x400400a6 volt_raw=0x00150400
+
+========================================
+END OF EPSS RAW LUT DUMP
+========================================

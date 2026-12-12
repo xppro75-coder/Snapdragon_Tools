@@ -65,8 +65,9 @@ A read-only EPSS diagnostic kernel project is under `ChatGPT_Workspace/CPU_EPSS_
 
 ### 5.1 Exact source and device-tree cross-check
 
-- Build source: `liyafe1997/kernel_xiaomi_sm8250_mod`, pinned commit `262e587588a28c250c8bb4cc11256840d3c67d8c`.
-- This is the source revision named by the existing MIUI kernel ZIP in `Project_Snapdragon_Tools/MI12X/Kernel_MIUI_psyche_NoKernelSU_20260715_021211_anykernel3_262e5875.zip` (22,132,904 bytes).
+- This diagnostic source/build path is retired and is not used by the active kernel project.
+- Active kernel base: Voyager, `logic10492/Kernel_Xiaomi_sm8250_S`, pinned to `89ed53f357747e364f3e5018259b108971ddfdd3`.
+- Raw EPSS captures are preserved as immutable references under `CPU_EPSS_LAB/reference/`; they are evidence, not a source tree.
 - Cross-checked against Xiaomi's original `MiCode/Xiaomi_Kernel_OpenSource` and `MiCode/kernel_devicetree` branches `psyche-r-oss` and `munch-s-oss`: the Kona CPUFreq hardware block and CPU-to-domain mapping are identical. A public Munch/PitchKernel release reports its 2.8416 GHz PRIME ceiling as hardware-enforced by `qcom_cpufreq_hw_read_lut`; do not copy that Munch ceiling to the Mi 12X, whose saved table reaches 3.1872 GHz.
 - Domain map: 0 LITTLE CPU0–3 at `0x18591000`; 1 BIG CPU4–6 at `0x18592000`; 2 PRIME CPU7 at `0x18593000`. Frequency LUT `+0x100`, voltage LUT `+0x200`, PERF_STATE `+0x320`, row stride 4 bytes.
 - DTS sets `max_cores=4` for all domains. The qcom driver reads the hardware LUT and registers OPPs; no static frequency arrays are supplied in this DTS.
@@ -85,7 +86,7 @@ The lower `scaling_max_freq` values are policy caps, not missing OPPs. One snaps
 
 ### 5.3 Thermal / userspace limit finding
 
-In the second snapshot, `thermal-cpufreq-4` was at state 8/17 and `thermal-cpufreq-7` at 13/20. The pinned `drivers/thermal/cpu_cooling.c` maps ascending frequency tables with `index = max_level - state`:
+In the second snapshot, `thermal-cpufreq-4` was at state 8/17 and `thermal-cpufreq-7` at 13/20. Historical cooling-state observations map ascending frequency tables with `index = max_level - state`:
 - BIG: `17 - 8 = 9` → table row 9 = `1,670,400 kHz`.
 - PRIME: `20 - 13 = 7` → table row 7 = `1,632,000 kHz`.
 
@@ -93,7 +94,7 @@ This exactly matches the observed policy maxima. The cooling device is the immed
 
 FKM's Battery/Power Saving profile explicitly lowers CPU frequencies. Disable that profile during the baseline capture; do not confuse its profile cap with the hardware OPP table.
 
-The pinned qcom-cpufreq-hw source also applies a DCVSH limit: limits_mitigation_notify() reads REG_DOMAIN_STATE at 0x020 and calls sched_update_cpu_freq_min_max(); kernel/sched/walt.c updates thermal_cap_cpu and cluster->max_mitigated_freq. This is a transient WALT scheduler-capacity cap: the poll keeps it until the current frequency reaches the domain-state target, then restores the scheduler limit to cpuinfo_max_freq and re-enables the IRQ. It is not necessarily the persistent policy max. The collector reads dcvsh_freq_limit for CPU0/4/7; the final restorer must skip while this value is below cpuinfo_max_freq.
+The archived device capture and source audit describe a DCVSH limit path: limits_mitigation_notify() reads REG_DOMAIN_STATE at 0x020 and calls sched_update_cpu_freq_min_max(); kernel/sched/walt.c updates thermal_cap_cpu and cluster->max_mitigated_freq. This is a transient WALT scheduler-capacity cap: the poll keeps it until the current frequency reaches the domain-state target, then restores the scheduler limit to cpuinfo_max_freq and re-enables the IRQ. It is not necessarily the persistent policy max. The collector reads dcvsh_freq_limit for CPU0/4/7; the final restorer must skip while this value is below cpuinfo_max_freq.
 
 ### 5.4 Full raw EPSS diagnostic kernel
 
@@ -102,11 +103,9 @@ The pinned qcom-cpufreq-hw source also applies a DCVSH limit: limits_mitigation_
 - Parser: `tools/parse_epss_dump.py`; unit tests: `tests/test_epss_parser.py`. It independently decodes raw frequency and voltage words, requires 40 rows/domain by default, and compares the raw frequency set against `reference/expected-stock-frequencies.json`.
 - Baselines: `reference/expected-stock-frequencies.json` and `reference/observed_cpufreq_opp_baseline.csv`; detailed captured cdev/policy mapping: `reference/thermal_policy_snapshot.md`.
 - Device collector: `tools/collect_cpufreq_state.sh`; records normal/boost OPP lists, policy caps, cooling-device states, thermal-zone trip points and cdev links, Android thermal service, power mode and relevant process list; it also samples scaling_cur_freq/scaling_max_freq/dcvsh_freq_limit 50 times at 200 ms intervals.
-- Workflow: `.github/workflows/build-epss-diagnostic-kernel.yml`; MIUI-only build against the pinned source and Proton Clang 20210522.
+- The legacy diagnostic-kernel workflow is retired; the active kernel build is Voyager-only.
 - Installer hardening: device check enabled and allowlist restricted to exactly `device.name1=psyche`; `block=boot`, `is_slot_device=auto`, `flash_boot`; no DTBO or vendor_boot flashing. On the user's current slot A setup, it targets active `boot_a` without switching slots.
-- Current correct full-raw build candidate: GitHub Actions run **#8**, ID `47578786242`. Parser tests, pinned source checkout and overlay assertions have passed; toolchain installation/build are in progress.
-- Do not flash earlier artifacts: run #5 has the unshifted raw voltage-corner log field; run #6 has the corrected raw field but inherited the AnyKernel multi-device allowlist; run #7 failed during an interim workflow edit. Run #8 is the first candidate with both the corrected raw decode and psyche-only installer guard.
-- The legacy `cpu-epss-probe` branch contains the earlier probe workflow/patch and research; its old patch also has the unshifted voltage-corner field. Its findings were copied into this main-branch lab; keep that branch as historical reference, not as the current install candidate.
+- Historical diagnostic build artifacts are not install candidates. Only the current Voyager build recipe and its independently inspected artifacts are considered for testing.
 
 ### 5.5 Decision gate for the final module
 

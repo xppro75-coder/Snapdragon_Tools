@@ -11,17 +11,16 @@ The aim is to distinguish three possible fault locations:
 
 No write-capable CPU module will be built until this is established from real device data.
 
-## Exact source base
+## Active kernel base and project scope
 
-This build is pinned to the exact upstream source revision used by the kernel archive already stored in this repository:
+The active kernel project is Voyager for Xiaomi Mi 12X (`psyche`), pinned to upstream commit
+`89ed53f357747e364f3e5018259b108971ddfdd3` from
+`logic10492/Kernel_Xiaomi_sm8250_S`.
 
-- Upstream: https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod
-- Branch at build time: `android15-lineage22-mod`
-- Commit: `262e587588a28c250c8bb4cc11256840d3c67d8c`
-- Source driver blob before diagnostic changes: `e1f1331fb7634487c9a13c86b1cd0546a520bf07`
-- Matching local base archive: `Project_Snapdragon_Tools/MI12X/Kernel_MIUI_psyche_NoKernelSU_20260715_021211_anykernel3_262e5875.zip`
-
-This avoids accidentally building against the unrelated `android14-stable-mod` source line. The upstream README identifies the pinned branch as LineageOS 22.1-based, supports `psyche`, and says its MIUI variant supports MIUI/HyperOS as well as Android 11–15. The diagnostic CI builds the MIUI variant for `psyche`.
+The EPSS material in this directory is retained strictly as device evidence and historical
+diagnostic reference. It is not an active kernel source tree or build target. All further
+CPUFreq/DTBO integration is performed in Voyager, preserving Voyager's own thermal and
+DCVSH implementation.
 
 ## Cross-check against Xiaomi's original Mi 12X source
 
@@ -164,8 +163,6 @@ This supports a device-/firmware-specific EPSS LUT difference between Munch and 
 
 The community repository [PixelOSPluss/research-sm8250](https://github.com/PixelOSPluss/research-sm8250) independently documents the same EPSS-driven SM8250 CPUFreq architecture and lists example OPPs for Snapdragon 865/865+. Its Prime ceiling differs from this Mi 12X's observed 3,187,200 kHz, so those lists are comparison material only and must not be copied into the Mi 12X module. The original Linux SM8250 CPUFreq support series also documents the EPSS register offsets and 4-byte LUT row layout: [LKML patch series](https://lore.kernel.org/lkml/20200908075716.30357-1-manivannan.sadhasivam%40linaro.org/).
 
-Thermal cooling implementation reference: [pinned cpu_cooling.c](https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod/blob/262e587588a28c250c8bb4cc11256840d3c67d8c/drivers/thermal/cpu_cooling.c) — `get_state_freq()` maps the cooling state to the descending index for ascending CPUFreq tables, and `cpufreq_set_cur_state()` calls `cpufreq_update_policy()`.
-
-Sysfs cooling request references: [thermal_sysfs.c](https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod/blob/262e587588a28c250c8bb4cc11256840d3c67d8c/drivers/thermal/thermal_sysfs.c) and [thermal_helpers.c](https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod/blob/262e587588a28c250c8bb4cc11256840d3c67d8c/drivers/thermal/thermal_helpers.c). The sysfs `cur_state` request is independent of the thermal-zone targets and is combined with them by the thermal core.
+Thermal-policy note: the following cooling-state observations belong to the archived diagnostic capture only. They are not a replacement for Voyager's thermal implementation. The active Voyager source remains authoritative; its thermal and DCVSH paths must be preserved unchanged while the CPUFreq allowlist is integrated.
 
 FKM note: the official Franco Kernel Manager strings describe its Battery/Power Saving profile as lowering CPU frequencies and tuning governors. For a clean stock-policy capture, disable that profile before collecting; do not confuse its profile limits with the EPSS OPP table. See [FKM profile strings](https://github.com/franciscofranco/FK-Kernel-Manager-IssuesAndFeatureRequest/blob/master/strings.xml) and [Google Play feature description](https://play.google.com/store/apps/details?id=com.franco.kernel).
